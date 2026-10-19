@@ -1,12 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app/dekora_app.dart';
 import 'decor_item.dart';
+import 'editor_controller.dart';
 
 class RoomPreview extends StatelessWidget {
-  const RoomPreview({required this.selectedItems, super.key});
+  const RoomPreview({required this.controller, super.key});
 
-  final Set<DecorItem> selectedItems;
+  final EditorController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -17,32 +20,180 @@ class RoomPreview extends StatelessWidget {
           border: Border.all(color: DekoraApp.gold.withValues(alpha: 0.55)),
           borderRadius: BorderRadius.circular(22),
         ),
-        child: Stack(
-          key: const Key('designStack'),
-          fit: StackFit.expand,
-          children: [
-            const _RoomLayer(key: Key('layer-room')),
-            if (selectedItems.contains(DecorItem.curtain))
-              const _CurtainLayer(key: Key('layer-curtain')),
-            if (selectedItems.contains(DecorItem.led))
-              const _LedLayer(key: Key('layer-led')),
-            if (selectedItems.contains(DecorItem.throne))
-              const _ThroneLayer(key: Key('layer-throne')),
-            if (selectedItems.isEmpty)
-              const Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Text(
-                    'Katalogdan dekor seçerek başla',
-                    style: TextStyle(color: Color(0xFF756B63), fontSize: 12),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final canvasSize = Size(
+              constraints.maxWidth,
+              constraints.maxHeight,
+            );
+            return Stack(
+              key: const Key('designStack'),
+              fit: StackFit.expand,
+              children: [
+                const _RoomLayer(key: Key('layer-room')),
+                for (final item in DecorItem.values)
+                  if (controller.placementOf(item) case final placement?)
+                    _PositionedDecor(
+                      key: Key('layer-${item.name}'),
+                      item: item,
+                      placement: placement,
+                      canvasSize: canvasSize,
+                      isSelected: controller.selectedItem == item,
+                      controller: controller,
+                    ),
+                if (controller.isEmpty)
+                  const Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Text(
+                        'Katalogdan dekor seçerek başla',
+                        style: TextStyle(
+                          color: Color(0xFF756B63),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+}
+
+class _PositionedDecor extends StatelessWidget {
+  const _PositionedDecor({
+    required this.item,
+    required this.placement,
+    required this.canvasSize,
+    required this.isSelected,
+    required this.controller,
+    super.key,
+  });
+
+  final DecorItem item;
+  final DecorPlacement placement;
+  final Size canvasSize;
+  final bool isSelected;
+  final EditorController controller;
+
+  Size get _size {
+    final base = switch (item) {
+      DecorItem.curtain => Size(
+        math.min(canvasSize.width * 0.78, canvasSize.height * 0.55 * 1.6),
+        0,
+      ),
+      DecorItem.led => Size(
+        math.min(canvasSize.width * 0.46, canvasSize.height * 0.16 * 4),
+        0,
+      ),
+      DecorItem.throne => Size(
+        math.min(canvasSize.height * 0.32 * 0.8, canvasSize.width * 0.3),
+        0,
+      ),
+    };
+    final aspect = switch (item) {
+      DecorItem.curtain => 1.6,
+      DecorItem.led => 4.0,
+      DecorItem.throne => 0.8,
+    };
+    return Size(
+      base.width * placement.scale,
+      base.width / aspect * placement.scale,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = _size;
+    return Positioned(
+      left: placement.x * canvasSize.width - size.width / 2,
+      top: placement.y * canvasSize.height - size.height / 2,
+      width: size.width,
+      height: size.height,
+      child: GestureDetector(
+        key: Key('decor-${item.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => controller.select(item),
+        onPanStart: (_) => controller.beginInteraction(item),
+        onPanUpdate: (details) {
+          final current = controller.placementOf(item);
+          if (current == null) return;
+          final halfX = math.min(0.5, size.width / canvasSize.width / 2);
+          final halfY = math.min(0.5, size.height / canvasSize.height / 2);
+          controller.moveTo(
+            item,
+            x: (current.x + details.delta.dx / canvasSize.width).clamp(
+              halfX,
+              1 - halfX,
+            ),
+            y: (current.y + details.delta.dy / canvasSize.height).clamp(
+              halfY,
+              1 - halfY,
+            ),
+          );
+        },
+        onPanEnd: (_) => controller.endInteraction(),
+        onPanCancel: controller.endInteraction,
+        child: DecoratedBox(
+          key: Key('selection-${item.name}'),
+          decoration: BoxDecoration(
+            border: isSelected
+                ? Border.all(color: DekoraApp.gold, width: 2.5)
+                : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(isSelected ? 3 : 0),
+            child: _DecorArt(item: item),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DecorArt extends StatelessWidget {
+  const _DecorArt({required this.item});
+
+  final DecorItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (item) {
+      DecorItem.curtain => CustomPaint(painter: _CurtainPainter()),
+      DecorItem.led => DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF4C7).withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x99FFD96A),
+              blurRadius: 12,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+              'Mutluluğa Evet',
+              style: TextStyle(
+                color: Color(0xFF9B6B10),
+                fontWeight: FontWeight.w700,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+        ),
+      ),
+      DecorItem.throne => CustomPaint(painter: _ThronePainter()),
+    };
   }
 }
 
@@ -51,61 +202,6 @@ class _RoomLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(painter: _RoomPainter());
-}
-
-class _CurtainLayer extends StatelessWidget {
-  const _CurtainLayer({super.key});
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _CurtainPainter());
-}
-
-class _LedLayer extends StatelessWidget {
-  const _LedLayer({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF4C7).withValues(alpha: 0.88),
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x99FFD96A),
-              blurRadius: 16,
-              spreadRadius: 3,
-            ),
-          ],
-        ),
-        child: const Text(
-          'Mutluluğa Evet',
-          style: TextStyle(
-            color: Color(0xFF9B6B10),
-            fontWeight: FontWeight.w700,
-            fontStyle: FontStyle.italic,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThroneLayer extends StatelessWidget {
-  const _ThroneLayer({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: const Alignment(0, 0.84),
-      child: FractionallySizedBox(
-        widthFactor: 0.34,
-        heightFactor: 0.38,
-        child: CustomPaint(painter: _ThronePainter()),
-      ),
-    );
-  }
 }
 
 class _RoomPainter extends CustomPainter {
@@ -140,32 +236,27 @@ class _CurtainPainter extends CustomPainter {
       ..color = const Color(0xFF74243A).withValues(alpha: 0.9);
     final center = size.width / 2;
     final path = Path()
-      ..moveTo(size.width * 0.08, 0)
+      ..moveTo(0, 0)
       ..quadraticBezierTo(
-        size.width * 0.22,
-        size.height * 0.34,
+        size.width * 0.2,
+        size.height * 0.52,
         center,
-        size.height * 0.56,
+        size.height * 0.86,
       )
-      ..quadraticBezierTo(
-        size.width * 0.78,
-        size.height * 0.34,
-        size.width * 0.92,
-        0,
-      )
+      ..quadraticBezierTo(size.width * 0.8, size.height * 0.52, size.width, 0)
       ..lineTo(size.width, 0)
       ..quadraticBezierTo(
-        size.width * 0.79,
-        size.height * 0.48,
+        size.width * 0.78,
+        size.height * 0.7,
         center,
-        size.height * 0.64,
+        size.height,
       )
-      ..quadraticBezierTo(size.width * 0.21, size.height * 0.48, 0, 0)
+      ..quadraticBezierTo(size.width * 0.22, size.height * 0.7, 0, 0)
       ..close();
     canvas.drawPath(path, paint);
     canvas.drawCircle(
-      Offset(center, size.height * 0.58),
-      5,
+      Offset(center, size.height * 0.9),
+      4,
       Paint()..color = DekoraApp.gold,
     );
   }

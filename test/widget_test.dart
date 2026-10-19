@@ -72,6 +72,109 @@ void main() {
     expect(find.byKey(const Key('layer-throne')), findsNothing);
   });
 
+  testWidgets('önizlemede dokunulan dekor seçilir ve kaldırılabilir', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    await tapProduct(tester, 'curtain');
+    await tapProduct(tester, 'led');
+
+    await tester.tap(find.byKey(const Key('decor-curtain')));
+    await tester.pump();
+    expect(find.text('Perde seçili'), findsOneWidget);
+
+    final selection = tester.widget<DecoratedBox>(
+      find.byKey(const Key('selection-curtain')),
+    );
+    expect((selection.decoration as BoxDecoration).border, isNotNull);
+
+    await tester.tap(find.byKey(const Key('removeSelectedButton')));
+    await tester.pump();
+    expect(find.byKey(const Key('layer-curtain')), findsNothing);
+    expect(find.byKey(const Key('layer-led')), findsOneWidget);
+  });
+
+  testWidgets('dekor taşınır, sınırda tutulur ve tek adımda geri alınır', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    await tapProduct(tester, 'led');
+    final initialCenter = tester.getCenter(find.byKey(const Key('decor-led')));
+
+    await tester.drag(find.byKey(const Key('decor-led')), const Offset(60, 35));
+    await tester.pump();
+    final movedCenter = tester.getCenter(find.byKey(const Key('decor-led')));
+    expect(movedCenter.dx, greaterThan(initialCenter.dx));
+    expect(movedCenter.dy, greaterThan(initialCenter.dy));
+
+    await tester.tap(find.byKey(const Key('undoButton')));
+    await tester.pump();
+    expect(tester.getCenter(find.byKey(const Key('decor-led'))), initialCenter);
+
+    await tester.drag(
+      find.byKey(const Key('decor-led')),
+      const Offset(-2000, -2000),
+    );
+    await tester.pump();
+    final decorRect = tester.getRect(find.byKey(const Key('decor-led')));
+    final previewRect = tester.getRect(find.byKey(const Key('designStack')));
+    expect(decorRect.left, greaterThanOrEqualTo(previewRect.left - 0.01));
+    expect(decorRect.top, greaterThanOrEqualTo(previewRect.top - 0.01));
+  });
+
+  testWidgets('kaydırıcı oranı koruyarak boyutlandırır ve geri alınır', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    await tapProduct(tester, 'throne');
+    final initialRect = tester.getRect(find.byKey(const Key('decor-throne')));
+    final initialRatio = initialRect.width / initialRect.height;
+
+    await tester.drag(
+      find.byKey(const Key('scaleSlider')),
+      const Offset(80, 0),
+    );
+    await tester.pump();
+    final scaledRect = tester.getRect(find.byKey(const Key('decor-throne')));
+    expect(scaledRect.width, greaterThan(initialRect.width));
+    expect(scaledRect.width / scaledRect.height, closeTo(initialRatio, 0.01));
+    expect(find.textContaining('gerçek santimetre'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('undoButton')));
+    await tester.pump();
+    final restoredRect = tester.getRect(find.byKey(const Key('decor-throne')));
+    expect(restoredRect.size, initialRect.size);
+  });
+
+  testWidgets('taşıma ve boyutlandırma katman sırasını değiştirmez', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    for (final product in ['throne', 'curtain', 'led']) {
+      await tapProduct(tester, product);
+    }
+    await tester.drag(
+      find.byKey(const Key('decor-curtain')),
+      const Offset(20, 30),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('decor-led')));
+    await tester.pump();
+    await tester.drag(
+      find.byKey(const Key('scaleSlider')),
+      const Offset(30, 0),
+    );
+    await tester.pump();
+
+    final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
+    expect(stack.children.map((child) => child.key).toList(), const [
+      Key('layer-room'),
+      Key('layer-curtain'),
+      Key('layer-led'),
+      Key('layer-throne'),
+    ]);
+  });
+
   testWidgets('Samsung A50 benzeri küçük ekranda taşma oluşmaz', (
     tester,
   ) async {

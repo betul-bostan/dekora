@@ -1,0 +1,141 @@
+import 'package:flutter/foundation.dart';
+
+import 'decor_item.dart';
+
+@immutable
+class DecorPlacement {
+  const DecorPlacement({required this.x, required this.y, this.scale = 1});
+
+  final double x;
+  final double y;
+  final double scale;
+
+  DecorPlacement copyWith({double? x, double? y, double? scale}) {
+    return DecorPlacement(
+      x: x ?? this.x,
+      y: y ?? this.y,
+      scale: scale ?? this.scale,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is DecorPlacement &&
+        other.x == x &&
+        other.y == y &&
+        other.scale == scale;
+  }
+
+  @override
+  int get hashCode => Object.hash(x, y, scale);
+}
+
+class EditorSnapshot {
+  EditorSnapshot(Map<DecorItem, DecorPlacement> placements)
+    : placements = Map.unmodifiable(placements);
+
+  final Map<DecorItem, DecorPlacement> placements;
+}
+
+class EditorController extends ChangeNotifier {
+  final Map<DecorItem, DecorPlacement> _placements = {};
+  final List<EditorSnapshot> _undoStack = [];
+  EditorSnapshot? _interactionStart;
+  DecorItem? _selectedItem;
+
+  Map<DecorItem, DecorPlacement> get placements =>
+      Map.unmodifiable(_placements);
+  Set<DecorItem> get selectedItems => _placements.keys.toSet();
+  DecorItem? get selectedItem => _selectedItem;
+  bool get canUndo => _undoStack.isNotEmpty;
+  bool get isEmpty => _placements.isEmpty;
+
+  DecorPlacement? placementOf(DecorItem item) => _placements[item];
+
+  static DecorPlacement defaultPlacement(DecorItem item) {
+    return switch (item) {
+      DecorItem.curtain => const DecorPlacement(x: 0.5, y: 0.3),
+      DecorItem.led => const DecorPlacement(x: 0.5, y: 0.48),
+      DecorItem.throne => const DecorPlacement(x: 0.5, y: 0.77),
+    };
+  }
+
+  void toggle(DecorItem item) {
+    _recordUndo();
+    if (_placements.containsKey(item)) {
+      _placements.remove(item);
+      if (_selectedItem == item) _selectedItem = null;
+    } else {
+      _placements[item] = defaultPlacement(item);
+      _selectedItem = item;
+    }
+    notifyListeners();
+  }
+
+  void select(DecorItem item) {
+    if (!_placements.containsKey(item) || _selectedItem == item) return;
+    _selectedItem = item;
+    notifyListeners();
+  }
+
+  void removeSelected() {
+    final item = _selectedItem;
+    if (item == null) return;
+    _recordUndo();
+    _placements.remove(item);
+    _selectedItem = null;
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_placements.isEmpty) return;
+    _recordUndo();
+    _placements.clear();
+    _selectedItem = null;
+    notifyListeners();
+  }
+
+  void beginInteraction(DecorItem item) {
+    select(item);
+    _interactionStart ??= EditorSnapshot(_placements);
+  }
+
+  void moveTo(DecorItem item, {required double x, required double y}) {
+    final current = _placements[item];
+    if (current == null) return;
+    _placements[item] = current.copyWith(x: x, y: y);
+    notifyListeners();
+  }
+
+  void scaleTo(DecorItem item, double scale) {
+    final current = _placements[item];
+    if (current == null) return;
+    _placements[item] = current.copyWith(scale: scale.clamp(0.6, 1.4));
+    notifyListeners();
+  }
+
+  void endInteraction() {
+    final start = _interactionStart;
+    _interactionStart = null;
+    if (start == null || mapEquals(start.placements, _placements)) return;
+    _undoStack.add(start);
+    notifyListeners();
+  }
+
+  void undo() {
+    if (_undoStack.isEmpty) return;
+    final previous = _undoStack.removeLast();
+    _placements
+      ..clear()
+      ..addAll(previous.placements);
+    if (_selectedItem != null && !_placements.containsKey(_selectedItem)) {
+      _selectedItem = null;
+    }
+    notifyListeners();
+  }
+
+  void _recordUndo() {
+    _interactionStart = null;
+    _undoStack.add(EditorSnapshot(_placements));
+  }
+}
