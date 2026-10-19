@@ -1,5 +1,25 @@
 package com.example.dekora
 
+import com.google.ar.core.ArCoreApk
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dekora/arcore_availability",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "checkAvailability") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+
+            ArCoreApk.getInstance().checkAvailabilityAsync(this) { availability ->
+                runOnUiThread { result.success(availability.name) }
+            }
+        }
+    }
+}

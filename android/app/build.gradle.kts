@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // AR deneyindeki çalışma zamanı destek/servis kontrol köprüsü.
+    implementation("com.google.ar:core:1.52.0")
+}

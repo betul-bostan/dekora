@@ -1,0 +1,51 @@
+{
+  "asset": {"version": "2.0", "generator": "DEKORA AR teknik denemesi"},
+  "extensionsUsed": ["KHR_materials_unlit"],
+  "scene": 0,
+  "scenes": [{"nodes": [0]}],
+  "nodes": [{"mesh": 0}],
+  "meshes": [{
+    "primitives": [{
+      "attributes": {"POSITION": 0},
+      "indices": 1,
+      "material": 0,
+      "mode": 4
+    }]
+  }],
+  "materials": [{
+    "name": "DEKORA Altın Test Malzemesi",
+    "doubleSided": true,
+    "extensions": {"KHR_materials_unlit": {}},
+    "pbrMetallicRoughness": {
+      "baseColorFactor": [0.714, 0.541, 0.227, 1.0],
+      "metallicFactor": 0.0,
+      "roughnessFactor": 0.8
+    }
+  }],
+  "buffers": [{
+    "byteLength": 168,
+    "uri": "data:application/octet-stream;base64,zczMvQAAAADNzMy9zczMPQAAAADNzMy9zczMPQAAAADNzMw9zczMvQAAAADNzMw9zczMvc3MTD7NzMy9zczMPc3MTD7NzMy9zczMPc3MTD7NzMw9zczMvc3MTD7NzMw9AAABAAIAAAACAAMABAAGAAUABAAHAAYAAAAEAAUAAAAFAAEAAQAFAAYAAQAGAAIAAgAGAAcAAgAHAAMAAwAHAAQAAwAEAAAA"
+  }],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 96, "target": 34962},
+    {"buffer": 0, "byteOffset": 96, "byteLength": 72, "target": 34963}
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "count": 8,
+      "type": "VEC3",
+      "min": [-0.1, 0.0, -0.1],
+      "max": [0.1, 0.2, 0.1]
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 0,
+      "componentType": 5123,
+      "count": 36,
+      "type": "SCALAR"
+    }
+  ]
+}
