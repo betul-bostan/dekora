@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ar_flutter_plugin_plus/ar_flutter_plugin_plus.dart';
@@ -51,8 +53,15 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   ARNode? _node;
   bool _closing = false;
   bool _allowPop = false;
+  bool _surfaceReady = false;
+  DateTime? _cameraStartRequestedAt;
+  DateTime? _firstTrackingAt;
+  DateTime? _firstPlaneHitAt;
+  Duration? _planeToGuideDuration;
+  Timer? _searchHintTimer;
 
   Future<void> _startAr() async {
+    _cameraStartRequestedAt = DateTime.now();
     setState(() {
       _state = _ArPageState.checking;
       _message = 'ARCore desteği ve kamera izni kontrol ediliyor…';
@@ -91,9 +100,10 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       setState(() {
         _state = _ArPageState.ar;
         _message = availability == 'SUPPORTED_INSTALLED'
-            ? 'Telefonu yavaşça hareket ettir; mavi yatay yüzeyi bul.'
+            ? 'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.'
             : 'Google Play Services for AR kurulumu/güncellemesi gerekebilir.';
       });
+      _scheduleSearchHint();
     } on PlatformException catch (error) {
       _showUnsupported('ARCore kontrolü başarısız: ${error.message}');
     } catch (error) {
@@ -114,13 +124,13 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     final gltfFile = File('${panelDirectory.path}/composition_panel.gltf');
     await imageFile.writeAsBytes(widget.compositionPng, flush: true);
     await gltfFile.writeAsString(
-      _buildPanelGltf(widget.compositionAspectRatio),
+      buildPanelGltf(widget.compositionAspectRatio),
       flush: true,
     );
     return gltfFile.path;
   }
 
-  String _buildPanelGltf(double aspectRatio) {
+  String buildPanelGltf(double aspectRatio) {
     const width = 1.2;
     final safeAspect = aspectRatio.clamp(0.5, 2.5);
     final height = width / safeAspect;
@@ -181,7 +191,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       ],
       'materials': [
         {
-          'doubleSided': true,
+          'doubleSided': false,
           'alphaMode': 'BLEND',
           'extensions': {'KHR_materials_unlit': {}},
           'pbrMetallicRoughness': {
@@ -244,6 +254,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     _objectManager = objectManager;
     _anchorManager = anchorManager;
     sessionManager.onPlaneOrPointTap = _onPlaneTapped;
+    sessionManager.onTrackingStateChanged = _onTrackingStateChanged;
 
     try {
       await _configureSession(showPlanes: true, showGuide: true);
@@ -253,6 +264,24 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     } catch (error) {
       _showUnsupported('AR oturumu hatası: $error');
     }
+  }
+
+  void _onTrackingStateChanged(String state, String reason) {
+    if (state == 'TRACKING' && _firstTrackingAt == null) {
+      _firstTrackingAt = DateTime.now();
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _scheduleSearchHint() {
+    _searchHintTimer?.cancel();
+    _searchHintTimer = Timer(const Duration(seconds: 10), () {
+      if (_anchor == null && !_surfaceReady) {
+        _setMessage(
+          'Zemin hâlâ bulunamadı. Desenli ve iyi aydınlatılmış bir zemine yöneltip telefonu yavaşça sağa sola hareket ettirin.',
+        );
+      }
+    });
   }
 
   Future<void> _configureSession({
@@ -285,7 +314,24 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       }
     }
     if (planeHit == null) {
-      _setMessage('Mavi yatay yüzey bulunamadı; yüzeyi yeniden tara.');
+      _setMessage(
+        'Henüz yerleştirilebilir zemin yok. Telefonu yavaşça sağa sola hareket ettirin.',
+      );
+      return;
+    }
+
+    if (!_surfaceReady) {
+      _surfaceReady = true;
+      _firstPlaneHitAt = DateTime.now();
+      _searchHintTimer?.cancel();
+      _setMessage('Yerleştirmek için zemine dokunun.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final planeHitAt = _firstPlaneHitAt;
+        if (!mounted || planeHitAt == null) return;
+        setState(() {
+          _planeToGuideDuration = DateTime.now().difference(planeHitAt);
+        });
+      });
       return;
     }
 
@@ -301,11 +347,17 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       return;
     }
 
+    final cameraPose = await _sessionManager?.getCameraPose();
+    final facingRotation = panelRotationFacingCamera(
+      anchorTransform: planeHit.worldTransform,
+      cameraPose: cameraPose,
+    );
     final node = ARNode(
       type: NodeType.fileSystemAppFolderGLTF2,
       uri: gltfPath,
       position: vector.Vector3.zero(),
       scale: vector.Vector3.all(1),
+      rotation: facingRotation,
     );
     final nodeAdded =
         await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
@@ -330,17 +382,29 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     if (anchor != null) _anchorManager?.removeAnchor(anchor);
     _node = null;
     _anchor = null;
+    _surfaceReady = false;
+    _firstPlaneHitAt = null;
+    _planeToGuideDuration = null;
     await _configureSession(showPlanes: true, showGuide: true);
-    _setMessage('Sıfırlandı. Mavi yatay yüzeye yeniden dokun.');
+    _setMessage(
+      'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.',
+    );
+    _scheduleSearchHint();
   }
 
   void _setMessage(String message) {
     if (mounted) setState(() => _message = message);
   }
 
+  Duration? _durationBetween(DateTime? start, DateTime? end) {
+    if (start == null || end == null) return null;
+    return end.difference(start);
+  }
+
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
+    _searchHintTimer?.cancel();
     await _sessionManager?.dispose();
     _sessionManager = null;
     if (!mounted) return;
@@ -351,6 +415,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
   @override
   void dispose() {
+    _searchHintTimer?.cancel();
     if (!_closing) _sessionManager?.dispose();
     _sessionManager = null;
     super.dispose();
@@ -399,7 +464,20 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
           left: 12,
           right: 12,
           top: 12,
-          child: _ArMessageCard(message: _message),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ArMessageCard(message: _message),
+              const SizedBox(height: 8),
+              _ArTimingCard(
+                requestToTracking: _durationBetween(
+                  _cameraStartRequestedAt,
+                  _firstTrackingAt,
+                ),
+                planeToGuide: _planeToGuideDuration,
+              ),
+            ],
+          ),
         ),
         Positioned(
           left: 16,
@@ -469,6 +547,20 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   }
 }
 
+@visibleForTesting
+vector.Vector4 panelRotationFacingCamera({
+  required vector.Matrix4 anchorTransform,
+  required vector.Matrix4? cameraPose,
+}) {
+  if (cameraPose == null) return vector.Vector4(0, 1, 0, 0);
+  final worldToAnchor = vector.Matrix4.copy(anchorTransform);
+  final determinant = worldToAnchor.invert();
+  if (determinant == 0) return vector.Vector4(0, 1, 0, 0);
+  final cameraInAnchor = worldToAnchor.transform3(cameraPose.getTranslation());
+  final yaw = cameraInAnchor.z < 0 ? math.pi : 0.0;
+  return vector.Vector4(0, 1, 0, yaw);
+}
+
 class _ArMessageCard extends StatelessWidget {
   const _ArMessageCard({required this.message});
 
@@ -488,6 +580,49 @@ class _ArMessageCard extends StatelessWidget {
           message,
           textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArTimingCard extends StatelessWidget {
+  const _ArTimingCard({
+    required this.requestToTracking,
+    required this.planeToGuide,
+  });
+
+  final Duration? requestToTracking;
+  final Duration? planeToGuide;
+
+  String _milliseconds(Duration? duration) =>
+      duration == null ? 'bekleniyor' : '${duration.inMilliseconds} ms';
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: DefaultTextStyle(
+          style: const TextStyle(color: Colors.white70, fontSize: 11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Kamera isteği → AR takibi: ${_milliseconds(requestToTracking)}',
+              ),
+              const Text(
+                'İlk canlı görüntü ve düzlemin ilk bulunduğu an: eklenti bildirmiyor',
+              ),
+              Text(
+                'İlk geçerli düzlem dokunuşu → rehber: ${_milliseconds(planeToGuide)}',
+              ),
+            ],
+          ),
         ),
       ),
     );
