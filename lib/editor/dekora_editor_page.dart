@@ -1,6 +1,11 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../app/dekora_app.dart';
+import '../ar_experiment/evimde_gor_page.dart';
 import 'decor_item.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
@@ -14,6 +19,9 @@ class DekoraEditorPage extends StatefulWidget {
 
 class _DekoraEditorPageState extends State<DekoraEditorPage> {
   late final EditorController _controller;
+  final GlobalKey _compositionKey = GlobalKey();
+  bool _exportingComposition = false;
+  bool _openingAr = false;
 
   @override
   void initState() {
@@ -22,6 +30,54 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   }
 
   void _refresh() => setState(() {});
+
+  Future<void> _openInRoom() async {
+    if (_controller.isEmpty || _openingAr) return;
+    setState(() {
+      _openingAr = true;
+      _exportingComposition = true;
+    });
+
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary = _compositionKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) {
+        throw StateError('Kompozisyon görüntüsü hazırlanamadı.');
+      }
+      final logicalSize = boundary.size;
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw StateError('PNG çıktısı oluşturulamadı.');
+      final pngBytes = Uint8List.sublistView(data);
+
+      if (!mounted) return;
+      setState(() {
+        _exportingComposition = false;
+        _openingAr = false;
+      });
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => EvimdeGorPage(
+            compositionPng: pngBytes,
+            compositionAspectRatio: logicalSize.aspectRatio,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Evimde Gör hazırlanamadı: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _exportingComposition = false;
+          _openingAr = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -79,9 +135,32 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: SizedBox(
                     height: previewHeight,
-                    child: RoomPreview(controller: _controller),
+                    child: RepaintBoundary(
+                      key: _compositionKey,
+                      child: RoomPreview(
+                        controller: _controller,
+                        exportMode: _exportingComposition,
+                      ),
+                    ),
                   ),
                 ),
+                if (!_controller.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: FilledButton.icon(
+                      key: const Key('viewInRoomButton'),
+                      onPressed: _openingAr ? null : _openInRoom,
+                      icon: _openingAr
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.view_in_ar),
+                      label: Text(
+                        _openingAr ? 'Kompozisyon hazırlanıyor…' : 'Evimde Gör',
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Expanded(child: DecorCatalog(controller: _controller)),
               ],

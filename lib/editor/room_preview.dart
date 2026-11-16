@@ -7,19 +7,28 @@ import 'decor_item.dart';
 import 'editor_controller.dart';
 
 class RoomPreview extends StatelessWidget {
-  const RoomPreview({required this.controller, super.key});
+  const RoomPreview({
+    required this.controller,
+    this.exportMode = false,
+    super.key,
+  });
 
   final EditorController controller;
+  final bool exportMode;
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: DekoraApp.gold.withValues(alpha: 0.55)),
-          borderRadius: BorderRadius.circular(22),
-        ),
+        decoration: exportMode
+            ? const BoxDecoration()
+            : BoxDecoration(
+                border: Border.all(
+                  color: DekoraApp.gold.withValues(alpha: 0.55),
+                ),
+                borderRadius: BorderRadius.circular(22),
+              ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final canvasSize = Size(
@@ -30,7 +39,7 @@ class RoomPreview extends StatelessWidget {
               key: const Key('designStack'),
               fit: StackFit.expand,
               children: [
-                const _RoomLayer(key: Key('layer-room')),
+                if (!exportMode) const _RoomLayer(key: Key('layer-room')),
                 for (final item in DecorItem.values)
                   if (controller.placementOf(item) case final placement?)
                     _PositionedDecor(
@@ -38,10 +47,12 @@ class RoomPreview extends StatelessWidget {
                       item: item,
                       placement: placement,
                       canvasSize: canvasSize,
-                      isSelected: controller.selectedItem == item,
+                      isSelected:
+                          !exportMode && controller.selectedItem == item,
                       controller: controller,
+                      interactive: !exportMode,
                     ),
-                if (controller.isEmpty)
+                if (!exportMode && controller.isEmpty)
                   const Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
@@ -71,6 +82,7 @@ class _PositionedDecor extends StatelessWidget {
     required this.canvasSize,
     required this.isSelected,
     required this.controller,
+    required this.interactive,
     super.key,
   });
 
@@ -79,6 +91,7 @@ class _PositionedDecor extends StatelessWidget {
   final Size canvasSize;
   final bool isSelected;
   final EditorController controller;
+  final bool interactive;
 
   Size get _size {
     final base = switch (item) {
@@ -117,27 +130,34 @@ class _PositionedDecor extends StatelessWidget {
       child: GestureDetector(
         key: Key('decor-${item.name}'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => controller.select(item),
-        onPanStart: (_) => controller.beginInteraction(item),
-        onPanUpdate: (details) {
-          final current = controller.placementOf(item);
-          if (current == null) return;
-          final halfX = math.min(0.5, size.width / canvasSize.width / 2);
-          final halfY = math.min(0.5, size.height / canvasSize.height / 2);
-          controller.moveTo(
-            item,
-            x: (current.x + details.delta.dx / canvasSize.width).clamp(
-              halfX,
-              1 - halfX,
-            ),
-            y: (current.y + details.delta.dy / canvasSize.height).clamp(
-              halfY,
-              1 - halfY,
-            ),
-          );
-        },
-        onPanEnd: (_) => controller.endInteraction(),
-        onPanCancel: controller.endInteraction,
+        onTap: interactive ? () => controller.select(item) : null,
+        onPanStart: interactive
+            ? (_) => controller.beginInteraction(item)
+            : null,
+        onPanUpdate: interactive
+            ? (details) {
+                final current = controller.placementOf(item);
+                if (current == null) return;
+                final halfX = math.min(0.5, size.width / canvasSize.width / 2);
+                final halfY = math.min(
+                  0.5,
+                  size.height / canvasSize.height / 2,
+                );
+                controller.moveTo(
+                  item,
+                  x: (current.x + details.delta.dx / canvasSize.width).clamp(
+                    halfX,
+                    1 - halfX,
+                  ),
+                  y: (current.y + details.delta.dy / canvasSize.height).clamp(
+                    halfY,
+                    1 - halfY,
+                  ),
+                );
+              }
+            : null,
+        onPanEnd: interactive ? (_) => controller.endInteraction() : null,
+        onPanCancel: interactive ? controller.endInteraction : null,
         child: DecoratedBox(
           key: Key('selection-${item.name}'),
           decoration: BoxDecoration(

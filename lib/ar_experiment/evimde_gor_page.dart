@@ -1,0 +1,495 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ar_flutter_plugin_plus/ar_flutter_plugin_plus.dart';
+import 'package:ar_flutter_plugin_plus/datatypes/config_planedetection.dart';
+import 'package:ar_flutter_plugin_plus/datatypes/hittest_result_types.dart';
+import 'package:ar_flutter_plugin_plus/datatypes/node_types.dart';
+import 'package:ar_flutter_plugin_plus/managers/ar_anchor_manager.dart';
+import 'package:ar_flutter_plugin_plus/managers/ar_location_manager.dart';
+import 'package:ar_flutter_plugin_plus/managers/ar_object_manager.dart';
+import 'package:ar_flutter_plugin_plus/managers/ar_session_manager.dart';
+import 'package:ar_flutter_plugin_plus/models/ar_anchor.dart';
+import 'package:ar_flutter_plugin_plus/models/ar_hittest_result.dart';
+import 'package:ar_flutter_plugin_plus/models/ar_node.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:vector_math/vector_math_64.dart' as vector;
+
+enum _ArPageState { ready, checking, permissionDenied, unsupported, ar }
+
+class EvimdeGorPage extends StatefulWidget {
+  const EvimdeGorPage({
+    required this.compositionPng,
+    required this.compositionAspectRatio,
+    super.key,
+  });
+
+  final Uint8List compositionPng;
+  final double compositionAspectRatio;
+
+  @override
+  State<EvimdeGorPage> createState() => _EvimdeGorPageState();
+}
+
+class _EvimdeGorPageState extends State<EvimdeGorPage> {
+  static const _availabilityChannel = MethodChannel(
+    'dekora/arcore_availability',
+  );
+  static const _pathsChannel = MethodChannel('dekora/app_paths');
+
+  _ArPageState _state = _ArPageState.ready;
+  String _message =
+      'Kompozisyonu zemine dokunarak dik bir pano gibi yerleştir.';
+  String? _panelGltfPath;
+  ARSessionManager? _sessionManager;
+  ARObjectManager? _objectManager;
+  ARAnchorManager? _anchorManager;
+  ARPlaneAnchor? _anchor;
+  ARNode? _node;
+  bool _closing = false;
+  bool _allowPop = false;
+
+  Future<void> _startAr() async {
+    setState(() {
+      _state = _ArPageState.checking;
+      _message = 'ARCore desteği ve kamera izni kontrol ediliyor…';
+    });
+
+    try {
+      if (!Platform.isAndroid) {
+        _showUnsupported('Evimde Gör ilk sürümü yalnızca Android içindir.');
+        return;
+      }
+      final availability = await _availabilityChannel.invokeMethod<String>(
+        'checkAvailability',
+      );
+      if (availability == null || !availability.startsWith('SUPPORTED_')) {
+        _showUnsupported(
+          'Bu cihaz ARCore tarafından desteklenmiyor ($availability).',
+        );
+        return;
+      }
+
+      var permission = await Permission.camera.status;
+      if (!permission.isGranted) permission = await Permission.camera.request();
+      if (!permission.isGranted) {
+        if (!mounted) return;
+        setState(() {
+          _state = _ArPageState.permissionDenied;
+          _message = permission.isPermanentlyDenied
+              ? 'Kamera izni kalıcı olarak reddedildi. Ayarlardan izin ver.'
+              : 'Evimde Gör için kamera izni gerekiyor.';
+        });
+        return;
+      }
+
+      _panelGltfPath = await _preparePanelFiles();
+      if (!mounted) return;
+      setState(() {
+        _state = _ArPageState.ar;
+        _message = availability == 'SUPPORTED_INSTALLED'
+            ? 'Telefonu yavaşça hareket ettir; mavi yatay yüzeyi bul.'
+            : 'Google Play Services for AR kurulumu/güncellemesi gerekebilir.';
+      });
+    } on PlatformException catch (error) {
+      _showUnsupported('ARCore kontrolü başarısız: ${error.message}');
+    } catch (error) {
+      _showUnsupported('Evimde Gör başlatılamadı: $error');
+    }
+  }
+
+  Future<String> _preparePanelFiles() async {
+    final temporaryPath = await _pathsChannel.invokeMethod<String>(
+      'temporaryDirectory',
+    );
+    if (temporaryPath == null) {
+      throw StateError('Uygulama geçici dizini bulunamadı.');
+    }
+    final panelDirectory = Directory('$temporaryPath/dekora_ar_panel');
+    await panelDirectory.create(recursive: true);
+    final imageFile = File('${panelDirectory.path}/composition.png');
+    final gltfFile = File('${panelDirectory.path}/composition_panel.gltf');
+    await imageFile.writeAsBytes(widget.compositionPng, flush: true);
+    await gltfFile.writeAsString(
+      _buildPanelGltf(widget.compositionAspectRatio),
+      flush: true,
+    );
+    return gltfFile.path;
+  }
+
+  String _buildPanelGltf(double aspectRatio) {
+    const width = 1.2;
+    final safeAspect = aspectRatio.clamp(0.5, 2.5);
+    final height = width / safeAspect;
+    final binary = ByteData(92);
+    final positions = <double>[
+      -width / 2,
+      0,
+      0,
+      width / 2,
+      0,
+      0,
+      width / 2,
+      height,
+      0,
+      -width / 2,
+      height,
+      0,
+    ];
+    for (var index = 0; index < positions.length; index++) {
+      binary.setFloat32(index * 4, positions[index], Endian.little);
+    }
+    const textureCoordinates = <double>[0, 1, 1, 1, 1, 0, 0, 0];
+    for (var index = 0; index < textureCoordinates.length; index++) {
+      binary.setFloat32(
+        48 + index * 4,
+        textureCoordinates[index],
+        Endian.little,
+      );
+    }
+    const indices = <int>[0, 1, 2, 0, 2, 3];
+    for (var index = 0; index < indices.length; index++) {
+      binary.setUint16(80 + index * 2, indices[index], Endian.little);
+    }
+    final encodedBuffer = base64Encode(binary.buffer.asUint8List());
+
+    return jsonEncode({
+      'asset': {'version': '2.0', 'generator': 'DEKORA Evimde Gör v1'},
+      'extensionsUsed': ['KHR_materials_unlit'],
+      'scene': 0,
+      'scenes': [
+        {
+          'nodes': [0],
+        },
+      ],
+      'nodes': [
+        {'mesh': 0},
+      ],
+      'meshes': [
+        {
+          'primitives': [
+            {
+              'attributes': {'POSITION': 0, 'TEXCOORD_0': 1},
+              'indices': 2,
+              'material': 0,
+            },
+          ],
+        },
+      ],
+      'materials': [
+        {
+          'doubleSided': true,
+          'alphaMode': 'BLEND',
+          'extensions': {'KHR_materials_unlit': {}},
+          'pbrMetallicRoughness': {
+            'baseColorTexture': {'index': 0},
+            'metallicFactor': 0,
+            'roughnessFactor': 1,
+          },
+        },
+      ],
+      'textures': [
+        {'sampler': 0, 'source': 0},
+      ],
+      'samplers': [
+        {'magFilter': 9729, 'minFilter': 9729, 'wrapS': 33071, 'wrapT': 33071},
+      ],
+      'images': [
+        {'uri': 'composition.png'},
+      ],
+      'buffers': [
+        {
+          'byteLength': 92,
+          'uri': 'data:application/octet-stream;base64,$encodedBuffer',
+        },
+      ],
+      'bufferViews': [
+        {'buffer': 0, 'byteOffset': 0, 'byteLength': 48, 'target': 34962},
+        {'buffer': 0, 'byteOffset': 48, 'byteLength': 32, 'target': 34962},
+        {'buffer': 0, 'byteOffset': 80, 'byteLength': 12, 'target': 34963},
+      ],
+      'accessors': [
+        {
+          'bufferView': 0,
+          'componentType': 5126,
+          'count': 4,
+          'type': 'VEC3',
+          'min': [-width / 2, 0, 0],
+          'max': [width / 2, height, 0],
+        },
+        {'bufferView': 1, 'componentType': 5126, 'count': 4, 'type': 'VEC2'},
+        {'bufferView': 2, 'componentType': 5123, 'count': 6, 'type': 'SCALAR'},
+      ],
+    });
+  }
+
+  void _showUnsupported(String message) {
+    if (!mounted) return;
+    setState(() {
+      _state = _ArPageState.unsupported;
+      _message = message;
+    });
+  }
+
+  Future<void> _onArViewCreated(
+    ARSessionManager sessionManager,
+    ARObjectManager objectManager,
+    ARAnchorManager anchorManager,
+    ARLocationManager locationManager,
+  ) async {
+    _sessionManager = sessionManager;
+    _objectManager = objectManager;
+    _anchorManager = anchorManager;
+    sessionManager.onPlaneOrPointTap = _onPlaneTapped;
+
+    try {
+      await _configureSession(showPlanes: true, showGuide: true);
+      objectManager.onInitialize(androidScaleFactor: 1, iosScaleFactor: 1);
+    } on PlatformException catch (error) {
+      _showUnsupported('AR oturumu açılamadı: ${error.message}');
+    } catch (error) {
+      _showUnsupported('AR oturumu hatası: $error');
+    }
+  }
+
+  Future<void> _configureSession({
+    required bool showPlanes,
+    required bool showGuide,
+  }) async {
+    await _sessionManager?.onInitialize(
+      showAnimatedGuide: showGuide,
+      autoHideCoachingOverlay: !showGuide,
+      showFeaturePoints: false,
+      showPlanes: showPlanes,
+      showWorldOrigin: false,
+      handleTaps: true,
+      handlePans: false,
+      handleRotation: false,
+    );
+  }
+
+  Future<void> _onPlaneTapped(List<ARHitTestResult> results) async {
+    if (_anchor != null) {
+      _setMessage('Yeniden yerleştirmek için “Sıfırla”ya bas.');
+      return;
+    }
+
+    ARHitTestResult? planeHit;
+    for (final result in results) {
+      if (result.type == ARHitTestResultType.plane) {
+        planeHit = result;
+        break;
+      }
+    }
+    if (planeHit == null) {
+      _setMessage('Mavi yatay yüzey bulunamadı; yüzeyi yeniden tara.');
+      return;
+    }
+
+    final gltfPath = _panelGltfPath;
+    if (gltfPath == null) {
+      _setMessage('Kompozisyon pano dosyası bulunamadı.');
+      return;
+    }
+    final anchor = ARPlaneAnchor(transformation: planeHit.worldTransform);
+    final anchorAdded = await _anchorManager?.addAnchor(anchor) ?? false;
+    if (!anchorAdded) {
+      _setMessage('Sabitleme noktası oluşturulamadı. Tekrar dene.');
+      return;
+    }
+
+    final node = ARNode(
+      type: NodeType.fileSystemAppFolderGLTF2,
+      uri: gltfPath,
+      position: vector.Vector3.zero(),
+      scale: vector.Vector3.all(1),
+    );
+    final nodeAdded =
+        await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
+    if (!nodeAdded) {
+      _anchorManager?.removeAnchor(anchor);
+      _setMessage('Kompozisyon panosu yerleştirilemedi.');
+      return;
+    }
+
+    _anchor = anchor;
+    _node = node;
+    await _configureSession(showPlanes: false, showGuide: false);
+    _setMessage(
+      'Kompozisyon sabitlendi. Pano ölçeği görseldir; gerçek ürün ölçüsü değildir.',
+    );
+  }
+
+  Future<void> _resetPlacement() async {
+    final node = _node;
+    final anchor = _anchor;
+    if (node != null) _objectManager?.removeNode(node);
+    if (anchor != null) _anchorManager?.removeAnchor(anchor);
+    _node = null;
+    _anchor = null;
+    await _configureSession(showPlanes: true, showGuide: true);
+    _setMessage('Sıfırlandı. Mavi yatay yüzeye yeniden dokun.');
+  }
+
+  void _setMessage(String message) {
+    if (mounted) setState(() => _message = message);
+  }
+
+  Future<void> _close() async {
+    if (_closing) return;
+    _closing = true;
+    await _sessionManager?.dispose();
+    _sessionManager = null;
+    if (!mounted) return;
+    setState(() => _allowPop = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    if (!_closing) _sessionManager?.dispose();
+    _sessionManager = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _close();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF181818),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF741F35),
+          foregroundColor: Colors.white,
+          title: const Text('Evimde Gör'),
+          leading: IconButton(
+            key: const Key('closeViewInRoom'),
+            onPressed: _close,
+            tooltip: 'Editöre dön',
+            icon: const Icon(Icons.arrow_back),
+          ),
+        ),
+        body: switch (_state) {
+          _ArPageState.ar => _buildArView(),
+          _ => _buildStartView(),
+        },
+      ),
+    );
+  }
+
+  Widget _buildArView() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ARView(
+          onARViewCreated: _onArViewCreated,
+          planeDetectionConfig: PlaneDetectionConfig.horizontal,
+          permissionPromptDescription:
+              'Evimde Gör için kamera erişimi gerekiyor.',
+          permissionPromptButtonText: 'İzin ver',
+        ),
+        Positioned(
+          left: 12,
+          right: 12,
+          top: 12,
+          child: _ArMessageCard(message: _message),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 22,
+          child: FilledButton.icon(
+            key: const Key('resetViewInRoom'),
+            onPressed: _resetPlacement,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Yerleştirmeyi sıfırla'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStartView() {
+    final checking = _state == _ArPageState.checking;
+    final permissionDenied = _state == _ArPageState.permissionDenied;
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.view_in_ar, color: Color(0xFFB68A3A), size: 72),
+              const SizedBox(height: 18),
+              const Text(
+                'Kompozisyonunu mekâna yerleştir',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ArMessageCard(message: _message),
+              const SizedBox(height: 12),
+              const Text(
+                'Pano ölçeği yalnızca görsel önizlemedir; gerçek ürün ölçüsü değildir.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 24),
+              if (checking)
+                const CircularProgressIndicator()
+              else ...[
+                FilledButton.icon(
+                  key: const Key('startViewInRoom'),
+                  onPressed: _startAr,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('Kamerayı aç'),
+                ),
+                if (permissionDenied)
+                  TextButton(
+                    onPressed: openAppSettings,
+                    child: const Text('Uygulama ayarlarını aç'),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArMessageCard extends StatelessWidget {
+  const _ArMessageCard({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFB68A3A)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white),
+        ),
+      ),
+    );
+  }
+}

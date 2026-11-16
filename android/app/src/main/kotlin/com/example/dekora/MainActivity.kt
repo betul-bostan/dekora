@@ -21,5 +21,15 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.success(availability.name) }
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dekora/app_paths",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "temporaryDirectory") {
+                result.success(cacheDir.absolutePath)
+            } else {
+                result.notImplemented()
+            }
+        }
     }
 }

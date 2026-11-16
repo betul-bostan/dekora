@@ -1,4 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:dekora/app/dekora_app.dart';
+import 'package:dekora/ar_experiment/evimde_gor_page.dart';
+import 'package:dekora/editor/decor_item.dart';
+import 'package:dekora/editor/editor_controller.dart';
+import 'package:dekora/editor/room_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,7 +18,10 @@ void main() {
   }
 
   Future<void> tapProduct(WidgetTester tester, String name) async {
-    await tester.tap(find.byKey(Key('catalog-$name')));
+    final product = find.byKey(Key('catalog-$name'));
+    await tester.ensureVisible(product);
+    await tester.pump();
+    await tester.tap(product);
     await tester.pump();
   }
 
@@ -29,6 +38,79 @@ void main() {
     expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
     expect(find.byKey(const Key('layer-led')), findsNothing);
     expect(find.byKey(const Key('layer-throne')), findsOneWidget);
+  });
+
+  testWidgets('Evimde Gör yalnızca dekor varken gösterilir', (tester) async {
+    await openEditor(tester);
+    expect(find.byKey(const Key('viewInRoomButton')), findsNothing);
+
+    await tapProduct(tester, 'curtain');
+    expect(find.byKey(const Key('viewInRoomButton')), findsOneWidget);
+  });
+
+  testWidgets('AR kompozisyonu oda ve seçim olmadan katman sırasını korur', (
+    tester,
+  ) async {
+    final controller = EditorController()
+      ..toggle(DecorItem.throne)
+      ..toggle(DecorItem.curtain)
+      ..toggle(DecorItem.led);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          width: 360,
+          height: 320,
+          child: RoomPreview(controller: controller, exportMode: true),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('layer-room')), findsNothing);
+    for (final item in ['curtain', 'led', 'throne']) {
+      final selection = tester.widget<DecoratedBox>(
+        find.byKey(Key('selection-$item')),
+      );
+      expect((selection.decoration as BoxDecoration).border, isNull);
+    }
+    final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
+    expect(stack.children.map((child) => child.key).toList(), const [
+      Key('layer-curtain'),
+      Key('layer-led'),
+      Key('layer-throne'),
+    ]);
+  });
+
+  testWidgets('AR ekranından dönüşte düzen ve geri alma geçmişi korunur', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    await tapProduct(tester, 'curtain');
+    await tapProduct(tester, 'led');
+
+    final navigatorContext = tester.element(find.byType(Scaffold).first);
+    Navigator.of(navigatorContext).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EvimdeGorPage(
+          compositionPng: Uint8List(0),
+          compositionAspectRatio: 1,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('closeViewInRoom')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('closeViewInRoom')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
+    expect(find.byKey(const Key('layer-led')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('undoButton')));
+    await tester.pump();
+    expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
+    expect(find.byKey(const Key('layer-led')), findsNothing);
   });
 
   testWidgets('tıklama sırası sabit katman sırasını değiştirmez', (
@@ -88,7 +170,9 @@ void main() {
     );
     expect((selection.decoration as BoxDecoration).border, isNotNull);
 
-    await tester.tap(find.byKey(const Key('removeSelectedButton')));
+    final removeButton = find.byKey(const Key('removeSelectedButton'));
+    await tester.ensureVisible(removeButton);
+    await tester.tap(removeButton);
     await tester.pump();
     expect(find.byKey(const Key('layer-curtain')), findsNothing);
     expect(find.byKey(const Key('layer-led')), findsOneWidget);
@@ -130,10 +214,9 @@ void main() {
     final initialRect = tester.getRect(find.byKey(const Key('decor-throne')));
     final initialRatio = initialRect.width / initialRect.height;
 
-    await tester.drag(
-      find.byKey(const Key('scaleSlider')),
-      const Offset(80, 0),
-    );
+    final scaleSlider = find.byKey(const Key('scaleSlider'));
+    await tester.ensureVisible(scaleSlider);
+    await tester.drag(scaleSlider, const Offset(80, 0));
     await tester.pump();
     final scaledRect = tester.getRect(find.byKey(const Key('decor-throne')));
     expect(scaledRect.width, greaterThan(initialRect.width));
@@ -160,10 +243,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('decor-led')));
     await tester.pump();
-    await tester.drag(
-      find.byKey(const Key('scaleSlider')),
-      const Offset(30, 0),
-    );
+    final scaleSlider = find.byKey(const Key('scaleSlider'));
+    await tester.ensureVisible(scaleSlider);
+    await tester.drag(scaleSlider, const Offset(30, 0));
     await tester.pump();
 
     final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
