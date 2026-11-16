@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -59,6 +60,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   DateTime? _firstPlaneHitAt;
   Duration? _planeToGuideDuration;
   Timer? _searchHintTimer;
+  bool _placementInProgress = false;
 
   Future<void> _startAr() async {
     _cameraStartRequestedAt = DateTime.now();
@@ -301,8 +303,17 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   }
 
   Future<void> _onPlaneTapped(List<ARHitTestResult> results) async {
+    _logAr(
+      'Dokunma alındı: ${results.length} hit, '
+      'türler=${results.map((result) => result.type.name).join(',')}',
+    );
     if (_anchor != null) {
+      _logAr('Yerleştirme atlandı: mevcut anchor var.');
       _setMessage('Yeniden yerleştirmek için “Sıfırla”ya bas.');
+      return;
+    }
+    if (_placementInProgress) {
+      _logAr('Yerleştirme atlandı: önceki deneme devam ediyor.');
       return;
     }
 
@@ -314,9 +325,8 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       }
     }
     if (planeHit == null) {
-      _setMessage(
-        'Henüz yerleştirilebilir zemin yok. Telefonu yavaşça sağa sola hareket ettirin.',
-      );
+      _logAr('Geçerli yatay plane hit bulunamadı.');
+      _setMessage('Algılanan zemine tekrar dokunun.');
       return;
     }
 
@@ -332,50 +342,78 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
           _planeToGuideDuration = DateTime.now().difference(planeHitAt);
         });
       });
-      return;
     }
+    _logAr('Geçerli yatay plane hit bulundu: mesafe=${planeHit.distance} m.');
 
     final gltfPath = _panelGltfPath;
     if (gltfPath == null) {
+      _logAr('Yerleştirme başarısız: glTF yolu yok.', level: 900);
       _setMessage('Kompozisyon pano dosyası bulunamadı.');
       return;
     }
-    final anchor = ARPlaneAnchor(transformation: planeHit.worldTransform);
-    final anchorAdded = await _anchorManager?.addAnchor(anchor) ?? false;
-    if (!anchorAdded) {
-      _setMessage('Sabitleme noktası oluşturulamadı. Tekrar dene.');
-      return;
-    }
+    _placementInProgress = true;
+    _setMessage('Kompozisyon zemine yerleştiriliyor…');
+    ARPlaneAnchor? addedAnchor;
+    try {
+      final anchor = ARPlaneAnchor(transformation: planeHit.worldTransform);
+      _logAr('Anchor oluşturma isteği gönderiliyor: ${anchor.name}.');
+      final anchorAdded = await _anchorManager?.addAnchor(anchor) ?? false;
+      _logAr('Anchor sonucu: $anchorAdded (${anchor.name}).');
+      if (!anchorAdded) {
+        _setMessage('Sabitleme noktası oluşturulamadı. Tekrar dokunun.');
+        return;
+      }
+      addedAnchor = anchor;
 
-    final cameraPose = await _sessionManager?.getCameraPose();
-    final facingRotation = panelRotationFacingCamera(
-      anchorTransform: planeHit.worldTransform,
-      cameraPose: cameraPose,
-    );
-    final node = ARNode(
-      type: NodeType.fileSystemAppFolderGLTF2,
-      uri: gltfPath,
-      position: vector.Vector3.zero(),
-      scale: vector.Vector3.all(1),
-      rotation: facingRotation,
-    );
-    final nodeAdded =
-        await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
-    if (!nodeAdded) {
-      _anchorManager?.removeAnchor(anchor);
-      _setMessage('Kompozisyon panosu yerleştirilemedi.');
-      return;
-    }
+      final cameraPose = await _sessionManager?.getCameraPose();
+      final facingRotation = panelRotationFacingCamera(
+        anchorTransform: planeHit.worldTransform,
+        cameraPose: cameraPose,
+      );
+      final node = ARNode(
+        type: NodeType.fileSystemAppFolderGLTF2,
+        uri: gltfPath,
+        position: vector.Vector3.zero(),
+        scale: vector.Vector3.all(1),
+        rotation: facingRotation,
+      );
+      _logAr('Pano node ekleme isteği gönderiliyor: ${node.name}.');
+      final nodeAdded =
+          await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
+      _logAr('Pano node sonucu: $nodeAdded (${node.name}).');
+      if (!nodeAdded) {
+        _anchorManager?.removeAnchor(anchor);
+        _setMessage('Kompozisyon panosu eklenemedi. Tekrar dokunun.');
+        return;
+      }
 
-    _anchor = anchor;
-    _node = node;
-    await _configureSession(showPlanes: false, showGuide: false);
-    _setMessage(
-      'Kompozisyon sabitlendi. Pano ölçeği görseldir; gerçek ürün ölçüsü değildir.',
-    );
+      _anchor = anchor;
+      _node = node;
+      await _configureSession(showPlanes: false, showGuide: false);
+      _logAr('Yerleştirme tamamlandı; plane rehberi gizlendi.');
+      _setMessage(
+        'Kompozisyon sabitlendi. Pano ölçeği görseldir; gerçek ürün ölçüsü değildir.',
+      );
+    } catch (error, stackTrace) {
+      _logAr(
+        'Yerleştirme istisnası: $error',
+        level: 1000,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (addedAnchor != null) {
+        _anchorManager?.removeAnchor(addedAnchor);
+      }
+      _setMessage(
+        'Yerleştirme tamamlanamadı. Algılanan zemine tekrar dokunun.',
+      );
+    } finally {
+      _placementInProgress = false;
+    }
   }
 
   Future<void> _resetPlacement() async {
+    _logAr('Yerleştirme sıfırlanıyor.');
     final node = _node;
     final anchor = _anchor;
     if (node != null) _objectManager?.removeNode(node);
@@ -390,6 +428,21 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.',
     );
     _scheduleSearchHint();
+  }
+
+  void _logAr(
+    String message, {
+    int level = 800,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    developer.log(
+      message,
+      name: 'DEKORA_AR',
+      level: level,
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 
   void _setMessage(String message) {
