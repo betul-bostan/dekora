@@ -1,15 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:ar_flutter_plugin_plus/ar_flutter_plugin_plus.dart';
 import 'package:ar_flutter_plugin_plus/datatypes/config_planedetection.dart';
 import 'package:ar_flutter_plugin_plus/datatypes/hittest_result_types.dart';
-import 'package:ar_flutter_plugin_plus/datatypes/node_types.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_anchor_manager.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_location_manager.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_object_manager.dart';
@@ -21,6 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vector_math/vector_math_64.dart' as vector;
+
+import 'baseline_panel.dart';
 
 enum _ArPageState { ready, checking, permissionDenied, unsupported, ar }
 
@@ -48,7 +46,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   String _message =
       'Kompozisyonu zemine dokunarak dik bir pano gibi yerleştir.';
   String? _panelGltfPath;
-  String? _testPanelGltfPath;
   ARSessionManager? _sessionManager;
   ARObjectManager? _objectManager;
   ARAnchorManager? _anchorManager;
@@ -63,7 +60,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   Duration? _planeToGuideDuration;
   Timer? _searchHintTimer;
   bool _placementInProgress = false;
-  bool _testPanelAdded = false;
   bool _compositionAdded = false;
 
   Future<void> _startAr() async {
@@ -101,9 +97,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
         return;
       }
 
-      final panelPaths = await _preparePanelFiles();
-      _panelGltfPath = panelPaths.composition;
-      _testPanelGltfPath = panelPaths.testPanel;
+      _panelGltfPath = await _preparePanelFiles();
       if (!mounted) return;
       setState(() {
         _state = _ArPageState.ar;
@@ -119,7 +113,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     }
   }
 
-  Future<({String composition, String testPanel})> _preparePanelFiles() async {
+  Future<String> _preparePanelFiles() async {
     final temporaryPath = await _pathsChannel.invokeMethod<String>(
       'temporaryDirectory',
     );
@@ -130,7 +124,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     await panelDirectory.create(recursive: true);
     final imageFile = File('${panelDirectory.path}/composition.png');
     final gltfFile = File('${panelDirectory.path}/composition_panel.gltf');
-    final testGltfFile = File('${panelDirectory.path}/test_panel.gltf');
     final pngDetails = await validateCompositionPng(widget.compositionPng);
     _logAr(
       'PNG doğrulandı: ${widget.compositionPng.length} bayt, '
@@ -139,139 +132,17 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     );
     await imageFile.writeAsBytes(widget.compositionPng, flush: true);
     await gltfFile.writeAsString(
-      buildPanelGltf(widget.compositionAspectRatio),
+      buildBaselinePanelGltf(widget.compositionAspectRatio),
       flush: true,
     );
-    await testGltfFile.writeAsString(
-      buildOpaqueTestPanelGltf(widget.compositionAspectRatio),
-      flush: true,
-    );
-    return (composition: gltfFile.path, testPanel: testGltfFile.path);
-  }
-
-  String buildPanelGltf(double aspectRatio) {
-    const width = 1.2;
-    final safeAspect = aspectRatio.clamp(0.5, 2.5);
-    final height = width / safeAspect;
-    final binary = ByteData(92);
-    final positions = <double>[
-      -width / 2,
-      0,
-      0,
-      width / 2,
-      0,
-      0,
-      width / 2,
-      height,
-      0,
-      -width / 2,
-      height,
-      0,
-    ];
-    for (var index = 0; index < positions.length; index++) {
-      binary.setFloat32(index * 4, positions[index], Endian.little);
+    // Read back from disk so file-access errors surface before opening AR.
+    final storedPng = await imageFile.readAsBytes();
+    if (storedPng.length != widget.compositionPng.length ||
+        await gltfFile.length() == 0) {
+      throw StateError('Pano dosyaları doğrulanamadı.');
     }
-    const textureCoordinates = <double>[0, 1, 1, 1, 1, 0, 0, 0];
-    for (var index = 0; index < textureCoordinates.length; index++) {
-      binary.setFloat32(
-        48 + index * 4,
-        textureCoordinates[index],
-        Endian.little,
-      );
-    }
-    const indices = <int>[0, 1, 2, 0, 2, 3];
-    for (var index = 0; index < indices.length; index++) {
-      binary.setUint16(80 + index * 2, indices[index], Endian.little);
-    }
-    final encodedBuffer = base64Encode(binary.buffer.asUint8List());
-
-    return jsonEncode({
-      'asset': {'version': '2.0', 'generator': 'DEKORA Evimde Gör v1'},
-      'extensionsUsed': ['KHR_materials_unlit'],
-      'scene': 0,
-      'scenes': [
-        {
-          'nodes': [0],
-        },
-      ],
-      'nodes': [
-        {'mesh': 0},
-      ],
-      'meshes': [
-        {
-          'primitives': [
-            {
-              'attributes': {'POSITION': 0, 'TEXCOORD_0': 1},
-              'indices': 2,
-              'material': 0,
-            },
-          ],
-        },
-      ],
-      'materials': [
-        {
-          'doubleSided': false,
-          'alphaMode': 'BLEND',
-          'extensions': {'KHR_materials_unlit': {}},
-          'pbrMetallicRoughness': {
-            'baseColorTexture': {'index': 0},
-            'metallicFactor': 0,
-            'roughnessFactor': 1,
-          },
-        },
-      ],
-      'textures': [
-        {'sampler': 0, 'source': 0},
-      ],
-      'samplers': [
-        {'magFilter': 9729, 'minFilter': 9729, 'wrapS': 33071, 'wrapT': 33071},
-      ],
-      'images': [
-        {'uri': 'composition.png'},
-      ],
-      'buffers': [
-        {
-          'byteLength': 92,
-          'uri': 'data:application/octet-stream;base64,$encodedBuffer',
-        },
-      ],
-      'bufferViews': [
-        {'buffer': 0, 'byteOffset': 0, 'byteLength': 48, 'target': 34962},
-        {'buffer': 0, 'byteOffset': 48, 'byteLength': 32, 'target': 34962},
-        {'buffer': 0, 'byteOffset': 80, 'byteLength': 12, 'target': 34963},
-      ],
-      'accessors': [
-        {
-          'bufferView': 0,
-          'componentType': 5126,
-          'count': 4,
-          'type': 'VEC3',
-          'min': [-width / 2, 0, 0],
-          'max': [width / 2, height, 0],
-        },
-        {'bufferView': 1, 'componentType': 5126, 'count': 4, 'type': 'VEC2'},
-        {'bufferView': 2, 'componentType': 5123, 'count': 6, 'type': 'SCALAR'},
-      ],
-    });
-  }
-
-  String buildOpaqueTestPanelGltf(double aspectRatio) {
-    final gltf =
-        jsonDecode(buildPanelGltf(aspectRatio)) as Map<String, dynamic>;
-    final materials = gltf['materials'] as List<dynamic>;
-    final material = materials.first as Map<String, dynamic>;
-    material
-      ..['alphaMode'] = 'OPAQUE'
-      ..['doubleSided'] = false;
-    final pbr = material['pbrMetallicRoughness'] as Map<String, dynamic>;
-    pbr
-      ..remove('baseColorTexture')
-      ..['baseColorFactor'] = [0.95, 0.55, 0.05, 1.0];
-    gltf
-      ..remove('textures')
-      ..remove('samplers')
-      ..remove('images');
-    return jsonEncode(gltf);
+    _logAr('Dosyalar okunabilir: PNG=${imageFile.path}, glTF=${gltfFile.path}');
+    return gltfFile.path;
   }
 
   void _showUnsupported(String message) {
@@ -381,15 +252,16 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     }
     _logAr('Geçerli yatay plane hit bulundu: mesafe=${planeHit.distance} m.');
 
-    final gltfPath = _testPanelGltfPath;
+    final gltfPath = _panelGltfPath;
     if (gltfPath == null) {
-      _logAr('Yerleştirme başarısız: test glTF yolu yok.', level: 900);
-      _setMessage('Test panosu dosyası bulunamadı.');
+      _logAr('Yerleştirme başarısız: glTF yolu yok.', level: 900);
+      _setMessage('Kompozisyon dosyası bulunamadı.');
       return;
     }
     _placementInProgress = true;
     _setMessage('Kompozisyon zemine yerleştiriliyor…');
     ARPlaneAnchor? addedAnchor;
+    ARNode? pendingNode;
     try {
       final anchor = ARPlaneAnchor(transformation: planeHit.worldTransform);
       _logAr('Anchor oluşturma isteği gönderiliyor: ${anchor.name}.');
@@ -401,35 +273,25 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       }
       addedAnchor = anchor;
 
-      final cameraPose = await _sessionManager?.getCameraPose();
-      final facingRotation = panelRotationFacingCamera(
-        anchorTransform: planeHit.worldTransform,
-        cameraPose: cameraPose,
-      );
-      final node = ARNode(
-        type: NodeType.fileSystemAppFolderGLTF2,
-        uri: gltfPath,
-        position: vector.Vector3.zero(),
-        scale: vector.Vector3.all(1),
-        rotation: facingRotation,
-      );
-      _logAr('Opak test node isteği gönderiliyor: ${node.name}.');
+      // Same node transform as physically visible 4aae073: no extra rotation.
+      final node = createBaselinePanelNode(gltfPath);
+      pendingNode = node;
+      _logAr('Kompozisyon node isteği: ${node.name}; baseline=4aae073');
       final nodeAdded =
           await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
-      _logAr('Opak test node sonucu: $nodeAdded (${node.name}).');
+      _logAr('Node kuyruğa kabul sonucu: $nodeAdded (${node.name}).');
       if (!nodeAdded) {
-        _anchorManager?.removeAnchor(anchor);
-        _setMessage('Test panosu eklenemedi. Algılanan zemine tekrar dokunun.');
-        return;
+        throw StateError('Kompozisyon node isteği reddedildi.');
       }
 
       _anchor = anchor;
       _node = node;
-      _testPanelAdded = true;
-      _compositionAdded = false;
-      _logAr('Opak test panosu sahne yükleme kuyruğuna alındı.');
+      _compositionAdded = true;
+      _logAr(
+        'Kompozisyon yükleme kuyruğuna alındı; görünürlük henüz doğrulanmadı.',
+      );
       _setMessage(
-        'Opak altın test panosu görünüyorsa “Kompozisyonu göster”e basın.',
+        'Kompozisyon yükleme isteği alındı. Görünüyorsa onaylayın; görünmüyorsa yeniden deneyin.',
       );
     } catch (error, stackTrace) {
       _logAr(
@@ -438,6 +300,10 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
         error: error,
         stackTrace: stackTrace,
       );
+      if (pendingNode != null) _objectManager?.removeNode(pendingNode);
+      _node = null;
+      _anchor = null;
+      _compositionAdded = false;
       if (addedAnchor != null) {
         _anchorManager?.removeAnchor(addedAnchor);
       }
@@ -457,7 +323,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     if (anchor != null) _anchorManager?.removeAnchor(anchor);
     _node = null;
     _anchor = null;
-    _testPanelAdded = false;
     _compositionAdded = false;
     _surfaceReady = false;
     _firstPlaneHitAt = null;
@@ -467,52 +332,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.',
     );
     _scheduleSearchHint();
-  }
-
-  Future<void> _showComposition() async {
-    final anchor = _anchor;
-    final currentNode = _node;
-    final gltfPath = _panelGltfPath;
-    if (anchor == null || currentNode == null || gltfPath == null) return;
-    if (_placementInProgress) return;
-    _placementInProgress = true;
-    _setMessage('Şeffaf kompozisyon aynı sabitleme noktasına yükleniyor…');
-    try {
-      final transform = currentNode.transform;
-      final compositionNode = ARNode(
-        type: NodeType.fileSystemAppFolderGLTF2,
-        uri: gltfPath,
-        transformation: transform,
-      );
-      _logAr('Kompozisyon node isteği gönderiliyor: ${compositionNode.name}.');
-      final added =
-          await _objectManager?.addNode(compositionNode, planeAnchor: anchor) ??
-          false;
-      _logAr('Kompozisyon node sonucu: $added (${compositionNode.name}).');
-      if (!added) {
-        _setMessage(
-          'Kompozisyon modeli eklenemedi. Test panosu korunuyor; yeniden deneyin.',
-        );
-        return;
-      }
-      _objectManager?.removeNode(currentNode);
-      _node = compositionNode;
-      _testPanelAdded = false;
-      _compositionAdded = true;
-      _setMessage(
-        'Kompozisyon görünüyorsa aşağıdan görünürlüğü onaylayın. Görünmüyorsa yeniden deneyin.',
-      );
-    } catch (error, stackTrace) {
-      _logAr(
-        'Kompozisyon yükleme istisnası: $error',
-        level: 1000,
-        error: error,
-        stackTrace: stackTrace,
-      );
-      _setMessage('Kompozisyon yüklenemedi. Test panosu korunuyor.');
-    } finally {
-      _placementInProgress = false;
-    }
   }
 
   Future<void> _confirmCompositionVisible() async {
@@ -539,12 +358,15 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    developer.log(
-      message,
-      name: 'DEKORA_AR',
-      level: level,
-      error: error,
-      stackTrace: stackTrace,
+    // Native Android log survives release builds (dart:developer may not).
+    unawaited(
+      _pathsChannel
+          .invokeMethod<void>('logAr', {
+            'message': '$message${error == null ? '' : ' | $error'}',
+          })
+          .catchError((Object failure) {
+            debugPrint('DEKORA_AR log error: $failure; $message');
+          }),
     );
   }
 
@@ -642,13 +464,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_testPanelAdded)
-                FilledButton.icon(
-                  key: const Key('showCompositionButton'),
-                  onPressed: _placementInProgress ? null : _showComposition,
-                  icon: const Icon(Icons.layers_outlined),
-                  label: const Text('Kompozisyonu göster'),
-                ),
               if (_compositionAdded) ...[
                 FilledButton.icon(
                   key: const Key('confirmCompositionVisibleButton'),
