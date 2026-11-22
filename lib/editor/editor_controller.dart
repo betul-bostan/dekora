@@ -57,6 +57,7 @@ class EditorController extends ChangeNotifier {
       DecorItem.curtain => const DecorPlacement(x: 0.5, y: 0.3),
       DecorItem.led => const DecorPlacement(x: 0.5, y: 0.48),
       DecorItem.throne => const DecorPlacement(x: 0.5, y: 0.77),
+      DecorItem.goldenPanel => const DecorPlacement(x: 0.79, y: 0.5),
     };
   }
 

@@ -107,11 +107,19 @@ class _PositionedDecor extends StatelessWidget {
         math.min(canvasSize.height * 0.32 * 0.8, canvasSize.width * 0.3),
         0,
       ),
+      DecorItem.goldenPanel => Size(
+        math.min(
+          canvasSize.height * 0.42 * item.imageAspectRatio!,
+          canvasSize.width * 0.25,
+        ),
+        0,
+      ),
     };
     final aspect = switch (item) {
       DecorItem.curtain => 1.6,
       DecorItem.led => 4.0,
       DecorItem.throne => 0.8,
+      DecorItem.goldenPanel => item.imageAspectRatio!,
     };
     return Size(
       base.width * placement.scale,
@@ -213,6 +221,12 @@ class _DecorArt extends StatelessWidget {
         ),
       ),
       DecorItem.throne => CustomPaint(painter: _ThronePainter()),
+      DecorItem.goldenPanel => Image.asset(
+        item.assetPath!,
+        key: const Key('goldenPanelImage'),
+        fit: BoxFit.contain,
+        semanticLabel: 'Altın kabartmalı pano, şeffaf fotoğraf kesiti',
+      ),
     };
   }
 }

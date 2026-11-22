@@ -238,6 +238,20 @@ class DecorCatalog extends StatelessWidget {
                 'Boyut görsel ölçektir; gerçek santimetre ölçüsü değildir.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF756B63)),
               ),
+              if (selected.attribution case final attribution?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${attribution.author} · ${attribution.license}\n'
+                    '${attribution.sourceUrl}\n${attribution.licenseUrl}\n'
+                    '${attribution.changes}',
+                    key: const Key('decorAttribution'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF756B63),
+                    ),
+                  ),
+                ),
               const Divider(height: 22),
             ],
             Text(
@@ -264,7 +278,8 @@ class DecorCatalog extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Dekorlar kodla çizilmiş temsili görsellerdir.',
+              'Perde, LED ve taht temsili çizimlerdir. Altın pano gerçek '
+              'fotoğraftan ayrılmış deney kesitidir.',
               style: TextStyle(fontSize: 11, color: Color(0xFF756B63)),
             ),
           ],
@@ -309,7 +324,8 @@ class _CatalogCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   item.label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: isAdded ? Colors.white : const Color(0xFF382D2A),
                     fontWeight: FontWeight.w600,
