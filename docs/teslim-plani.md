@@ -3,6 +3,15 @@
 Güncelleme: 22 Kasım 2026. Teslim kapıları: 28 Kasım, 5 Aralık, 12 Aralık 2026. 12 Aralık şimdilik iç teslim hedefidir; kesin teslim saati ve haftalık çalışma süresi henüz belirtilmedi.
 Bu belge hedefi tanımlar; uygulanmış özellik listesi değildir.
 
+### Son fiziksel kabul — Altın pano editör deneyi
+
+Kullanıcı Samsung A50'de aecd17d sürümündeki gerçek şeffaf Altın pano PNG'sini
+doğruladı: şeffaflık, bağımsız taşıma, en-boy oranını koruyan boyutlandırma,
+kaldırma ve aynı konum/boyutta geri alma çalışıyor. İlgili kod aecd17d
+commit'inde; önceki analyze ve 21 otomatik test başarılı. Bu fiziksel onay
+yalnız editör deneyine aittir; ticari katalog veya AR yön/gecikme kabulü değildir.
+Orijinal model çıktısı ve kaynak/lisans kaydı korunur.
+
 ## 1. Gerçek başlangıç ve çalışma sınırı
 
 - Proje: dekora
