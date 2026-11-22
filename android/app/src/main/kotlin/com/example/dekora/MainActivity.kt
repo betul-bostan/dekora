@@ -10,6 +10,16 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            "dekora/design_storage",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "directory") {
+                result.success(java.io.File(filesDir, "designs").absolutePath)
+            } else {
+                result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             "dekora/arcore_availability",
         ).setMethodCallHandler { call, result ->
             if (call.method != "checkAvailability") {

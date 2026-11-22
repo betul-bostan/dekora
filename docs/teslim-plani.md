@@ -12,6 +12,22 @@ commit'inde; önceki analyze ve 21 otomatik test başarılı. Bu fiziksel onay
 yalnız editör deneyine aittir; ticari katalog veya AR yön/gecikme kabulü değildir.
 Orijinal model çıktısı ve kaynak/lisans kaydı korunur.
 
+### Sonraki aşama — yerel tasarım kaydı
+
+Kodda var ve otomatik test edildi: editörün klasör menüsünde Tasarımı Kaydet
+ve Kayıtlı Tasarımlar; tasarım adı/kimliği, dekor kimlikleri, normalize konumlar,
+görsel ölçekler ve katman sırası sürümlü JSON olarak uygulamanın filesDir/designs
+alanında saklanır. Aynı açılmış kayıt aynı kimlikle güncellenir. Paket aktarımı,
+firma talebi veya katalog kalıcılığı bu eklemeyle yapılmış sayılmaz.
+Altın pano APK varlığıdır; kayıtlar AR cache PNG'sine bağlı değildir.
+Kaydı açmak önceki oturumun geri alma geçmişini sıfırlar; yeni işlemler geri alınır.
+Başarılı yazma tamamlanmadan başarı mesajı verilmez; bozuk kayıtlar hata gösterir.
+Analiz ve 26 otomatik test başarılı. Gerçek dosyada yeni depo nesnesiyle okuma,
+güncelleme, hata ve arayüz akışı test edildi. A50'de tamamen kapat/aç sonrası
+fiziksel kayıt kabulü henüz bekleniyor. Aşağıdaki başlangıç envanterinde yerel
+tasarım kaydını “yok” gösteren ifadeler bu aşamadan önceki durumu anlatır;
+diğer planlanmış kayıt/aktarım işlevleri henüz uygulanmadı.
+
 ## 1. Gerçek başlangıç ve çalışma sınırı
 
 - Proje: dekora

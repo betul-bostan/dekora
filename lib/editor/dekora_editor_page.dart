@@ -7,11 +7,14 @@ import 'package:flutter/rendering.dart';
 import '../app/dekora_app.dart';
 import '../ar_experiment/evimde_gor_page.dart';
 import 'decor_item.dart';
+import 'design_store.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
+import 'saved_designs_page.dart';
 
 class DekoraEditorPage extends StatefulWidget {
-  const DekoraEditorPage({super.key});
+  const DekoraEditorPage({this.designStore, super.key});
+  final DesignStore? designStore;
 
   @override
   State<DekoraEditorPage> createState() => _DekoraEditorPageState();
@@ -22,14 +25,122 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   final GlobalKey _compositionKey = GlobalKey();
   bool _exportingComposition = false;
   bool _openingAr = false;
+  late final DesignStore _designStore;
+  String? _designId;
+  String _designName = '';
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _controller = EditorController()..addListener(_refresh);
+    _designStore = widget.designStore ?? DesignStore();
   }
 
   void _refresh() => setState(() {});
+
+  Future<void> _saveDesign() async {
+    if (_saving) return;
+    final form = GlobalKey<FormState>();
+    var name = _designName;
+    final enteredName = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Tasarımı Kaydet'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            key: const Key('designNameField'),
+            initialValue: name,
+            autofocus: true,
+            maxLength: 80,
+            decoration: const InputDecoration(labelText: 'Tasarım adı'),
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Bir tasarım adı girin.'
+                : null,
+            onSaved: (value) => name = value!.trim(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            key: const Key('confirmSaveDesign'),
+            onPressed: () {
+              if (!form.currentState!.validate()) return;
+              form.currentState!.save();
+              Navigator.pop(context, name);
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || enteredName == null) return;
+    setState(() => _saving = true);
+    final id = _designId ?? DateTime.now().microsecondsSinceEpoch.toString();
+    final design = SavedDesign(
+      id: id,
+      name: enteredName,
+      placements: _controller.placements,
+      layerOrder: _controller.layerOrder,
+    );
+    try {
+      await _designStore.save(design);
+      if (!mounted) return;
+      setState(() {
+        _designId = id;
+        _designName = enteredName;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Tasarım kaydedildi.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tasarım kaydedilemedi. Düzeniniz korunuyor; tekrar deneyin.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openSavedDesigns() async {
+    final design = await Navigator.of(context).push<SavedDesign>(
+      MaterialPageRoute(builder: (_) => SavedDesignsPage(store: _designStore)),
+    );
+    if (!mounted || design == null) return;
+    if (!_controller.isEmpty || _controller.canUndo) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Kayıtlı tasarım açılsın mı?'),
+          content: const Text(
+            'Mevcut düzen kayıtlı tasarımla değiştirilecek. Kaydedilmemiş değişiklikler ve geri alma geçmişi bırakılacak.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Tasarımı Aç'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || replace != true) return;
+    }
+    _designId = design.id;
+    _designName = design.name;
+    _controller.openDesign(design.placements, design.layerOrder);
+  }
 
   Future<void> _openInRoom() async {
     if (_controller.isEmpty || _openingAr) return;
@@ -105,6 +216,20 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
           ],
         ),
         actions: [
+          PopupMenuButton<String>(
+            key: const Key('designMenu'),
+            tooltip: 'Tasarım işlemleri',
+            enabled: !_saving,
+            icon: const Icon(Icons.folder_outlined),
+            onSelected: (value) {
+              if (value == 'save') _saveDesign();
+              if (value == 'open') _openSavedDesigns();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'save', child: Text('Tasarımı Kaydet')),
+              PopupMenuItem(value: 'open', child: Text('Kayıtlı Tasarımlar')),
+            ],
+          ),
           IconButton(
             key: const Key('undoButton'),
             onPressed: _controller.canUndo ? _controller.undo : null,

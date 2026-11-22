@@ -42,6 +42,26 @@ class EditorController extends ChangeNotifier {
   final List<EditorSnapshot> _undoStack = [];
   EditorSnapshot? _interactionStart;
   DecorItem? _selectedItem;
+  List<DecorItem> _layerOrder = List.of(DecorItem.values);
+
+  List<DecorItem> get layerOrder => List.unmodifiable(_layerOrder);
+
+  void openDesign(
+    Map<DecorItem, DecorPlacement> placements,
+    List<DecorItem> order,
+  ) {
+    _placements
+      ..clear()
+      ..addAll(placements);
+    _layerOrder = [
+      ...order,
+      ...DecorItem.values.where((item) => !order.contains(item)),
+    ];
+    _undoStack.clear();
+    _interactionStart = null;
+    _selectedItem = null;
+    notifyListeners();
+  }
 
   Map<DecorItem, DecorPlacement> get placements =>
       Map.unmodifiable(_placements);

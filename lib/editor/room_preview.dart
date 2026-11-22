@@ -40,7 +40,7 @@ class RoomPreview extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 if (!exportMode) const _RoomLayer(key: Key('layer-room')),
-                for (final item in DecorItem.values)
+                for (final item in controller.layerOrder)
                   if (controller.placementOf(item) case final placement?)
                     _PositionedDecor(
                       key: Key('layer-${item.name}'),
