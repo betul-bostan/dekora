@@ -221,6 +221,134 @@ class DecorItem {
       ),
   ]);
 
+  static final engagementProducts = List<DecorItem>.unmodifiable([
+    for (final (file, label, category, aspect) in const [
+      (
+        'krem-duz-pileli-fon',
+        'Krem düz pileli fon perde',
+        'Fon Perde',
+        484 / 476,
+      ),
+      (
+        'tek-yana-drapeli-bej-fon',
+        'Tek yana drapeli bej fon perde',
+        'Fon Perde',
+        484 / 477,
+      ),
+      (
+        'fildisi-yumusak-pileli-fon',
+        'Fildişi yumuşak pileli fon perde',
+        'Fon Perde',
+        486 / 475,
+      ),
+      (
+        'adacayi-yesili-fon',
+        'Adaçayı yeşili fon perde',
+        'Fon Perde',
+        480 / 476,
+      ),
+      ('saten-bej-fon', 'Saten bej fon perde', 'Fon Perde', 476 / 477),
+      (
+        'pudra-fildisi-drapeli-fon',
+        'Pudra ve fildişi drapeli fon perde',
+        'Fon Perde',
+        485 / 477,
+      ),
+      (
+        'altin-ayakli-sarkan-cicek',
+        'Altın ayaklı sarkan çiçek aranjmanı',
+        'Çiçek',
+        269 / 468,
+      ),
+      ('yatay-krem-cicek', 'Yatay krem çiçek aranjmanı', 'Çiçek', 550 / 331),
+      (
+        'halka-beyaz-cicek',
+        'Altın halkalı beyaz çiçek aranjmanı',
+        'Çiçek',
+        487 / 478,
+      ),
+      ('katli-beyaz-cicek', 'Katlı beyaz çiçek aranjmanı', 'Çiçek', 327 / 484),
+      (
+        'sarkan-cicek-girlandi',
+        'Sarkan beyaz çiçek girlandı',
+        'Çiçek',
+        574 / 320,
+      ),
+      (
+        'ikili-altin-ayakli-cicek',
+        'Altın ayaklı çiçek çifti',
+        'Çiçek',
+        408 / 474,
+      ),
+      (
+        'fildisi-cicekli-balon-kemeri',
+        'Fildişi çiçekli balon kemeri',
+        'Balon',
+        576 / 492,
+      ),
+      (
+        'yesil-krem-balon-sutunu',
+        'Yeşil ve krem balon sütunu',
+        'Balon',
+        166 / 488,
+      ),
+      (
+        'tek-tas-yuzuk-balon',
+        'Tek taş yüzük balon aranjmanı',
+        'Balon',
+        266 / 461,
+      ),
+      ('yatay-pampas-balon', 'Yatay pampaslı balon süsü', 'Balon', 615 / 260),
+      ('fildisi-balon-buketi', 'Fildişi balon buketi', 'Balon', 206 / 495),
+      (
+        'yesil-balon-halkasi',
+        'Yeşil ve krem balon halkası',
+        'Balon',
+        534 / 497,
+      ),
+      ('soz-nisan-led', 'Söz ve Nişan LED yazısı', 'LED', 462 / 382),
+      ('yuzuk-cifti-led', 'Yüzük çifti LED', 'LED', 479 / 419),
+      ('ince-kemer-led', 'İnce kemer LED', 'LED', 302 / 500),
+      ('ikili-led-cubugu', 'İkili ayaklı LED çubuğu', 'LED', 224 / 483),
+      ('iyi-ki-sen-led', 'İyi ki Sen LED yazısı', 'LED', 493 / 247),
+      ('ayakli-halka-led', 'Ayaklı halka LED', 'LED', 369 / 485),
+      (
+        'krem-yuvarlak-ikili-koltuk',
+        'Krem yuvarlak ikili koltuk',
+        'Taht',
+        490 / 314,
+      ),
+      ('bej-kapitoneli-koltuk', 'Bej kapitoneli koltuk', 'Taht', 489 / 298),
+      (
+        'yuvarlak-sirtli-sandalye-cifti',
+        'Yuvarlak sırtlı sandalye çifti',
+        'Taht',
+        433 / 369,
+      ),
+      (
+        'adacayi-istiridye-koltuk',
+        'Adaçayı yeşili istiridye koltuk',
+        'Taht',
+        495 / 334,
+      ),
+      ('fildisi-bank-koltuk', 'Fildişi bank koltuk', 'Taht', 503 / 310),
+      (
+        'bej-kolcakli-sandalye-cifti',
+        'Bej kolçaklı sandalye çifti',
+        'Taht',
+        489 / 327,
+      ),
+    ])
+      DecorItem(
+        'engagement-$file',
+        label,
+        Icons.inventory_2_outlined,
+        assetPath: 'assets/editor/engagement_products/$file.png',
+        imageAspectRatio: aspect,
+        assetCategory: category,
+      ),
+  ]);
+
   final String name;
   final String label;
   final IconData icon;
