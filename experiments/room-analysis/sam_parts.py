@@ -1,0 +1,241 @@
+"""Organizatör fotoğrafında YOLO/YOLOE destekli, kullanıcı onaylı SAM kesitleri."""
+
+from base64 import b64encode
+from dataclasses import dataclass
+from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
+import logging
+
+import numpy as np
+from PIL import Image, ImageOps
+import torch
+from transformers import SamModel, SamProcessor
+
+from curtain_analysis import IMAGE_SIZE, TEXT_WEIGHT
+from room_analyzer import ROOT, YOLO_WEIGHT_NAME
+
+MODEL = "facebook/sam-vit-base"
+REVISION = "70c1a07f894ebb5b307fd9eaaee97b9dfc16068f"
+CACHE = ROOT.parent / "photo-extraction/output/02_sag_avize_sam_v1/model-cache"
+LOG = logging.getLogger(__name__)
+LABELS = {
+    "curtain": ("Perde", "Fon Perde"),
+    "draped fabric": ("Perde", "Fon Perde"),
+    "couch": ("Koltuk", "Diğer"),
+    "sofa": ("Koltuk", "Diğer"),
+    "flower arrangement": ("Çiçek Aranjmanı", "Çiçek"),
+    "flowers": ("Çiçek", "Çiçek"),
+    "flower": ("Çiçek", "Çiçek"),
+}
+CONFIDENCE = {
+    "curtain": .18, "draped fabric": .18, "couch": .40, "sofa": .40,
+    "flower arrangement": .30, "flowers": .36, "flower": .40,
+}
+
+
+@dataclass
+class Detection:
+    label: str
+    class_id: int
+    confidence: float
+    bounds: tuple[int, int, int, int]
+    model: str
+    mask: np.ndarray | None = None
+
+
+@lru_cache(maxsize=1)
+def _models():
+    options = dict(cache_dir=CACHE, revision=REVISION, local_files_only=True)
+    return SamProcessor.from_pretrained(MODEL, **options), SamModel.from_pretrained(MODEL, **options).eval()
+
+
+def _inside(inner, outer):
+    x1, y1, x2, y2 = inner
+    a, b, c, d = outer
+    area = (x2 - x1) * (y2 - y1)
+    return max(0, min(x2, c) - max(x1, a)) * max(0, min(y2, d) - max(y1, b)) / area
+
+
+def _detections(photo, yolo, yoloe):
+    found = []
+    for detector, name, options in (
+        (yoloe, TEXT_WEIGHT.name, dict(conf=.12, imgsz=IMAGE_SIZE, retina_masks=True)),
+        (yolo, YOLO_WEIGHT_NAME, dict(conf=.40, imgsz=640)),
+    ):
+        if detector is None:
+            continue
+        try:
+            # YÖNTEM: Derin Öğrenme / YOLO ve YOLOE. Fotoğraftaki nesne
+            # sınıfı, güveni ve kutusu SAM rehberidir; YOLOE görünür maske de sağlar.
+            result = detector.predict(photo, **options, device="cpu", verbose=False)[0]
+            if result.masks is not None and tuple(result.masks.data.shape[-2:][::-1]) != photo.size:
+                raise ValueError("YOLOE maskesi fotoğraf koordinatlarına uymuyor.")
+            for index, box in enumerate(result.boxes):
+                class_id = int(box.cls.item())
+                label = result.names[class_id].lower()
+                if label not in LABELS:
+                    continue
+                x1, y1, x2, y2 = map(round, box.xyxy[0].tolist())
+                if not (0 <= x1 < x2 <= photo.width and 0 <= y1 < y2 <= photo.height):
+                    continue
+                mask = None if result.masks is None else result.masks.data[index].cpu().numpy() > .5
+                found.append(Detection(label, class_id, float(box.conf.item()), (x1, y1, x2, y2), name, mask))
+        except (OSError, RuntimeError, ValueError):
+            LOG.warning("Organizatör tespiti çalışmadı: %s", name, exc_info=True)
+
+    strong_flowers = [item for item in found if item.label in {"flower", "flowers"}
+                      and item.confidence >= CONFIDENCE[item.label]]
+    supported = []
+    for item in found:
+        if item.confidence >= CONFIDENCE[item.label]:
+            supported.append(item)
+        elif item.label == "flower arrangement" and item.confidence >= .15:
+            # Zayıf aranjman kutusunu ancak içinde iki ayrı güçlü çiçek
+            # tespiti varsa dene. Karşı taraftaki aranjmandan destek alma.
+            inside = [part for part in strong_flowers if _inside(part.bounds, item.bounds) >= .8]
+            if any(_inside(a.bounds, b.bounds) < .4 and _inside(b.bounds, a.bounds) < .4
+                   for n, a in enumerate(inside) for b in inside[n + 1:]):
+                supported.append(item)
+    return sorted(supported, key=lambda item: (item.label == "flower arrangement", item.confidence), reverse=True)
+
+
+def _sam_masks(photo, features=None, **guides):
+    processor, model = _models()
+    inputs = processor(photo, **guides, return_tensors="pt")
+    # YÖNTEM: Derin Öğrenme / SAM sınıf söylemez, yalnız rehbere göre görünür
+    # kesit üretir. Bilgisayarlı Görü ile maskeler EXIF sonrası boyuta getirilir.
+    with torch.inference_mode():
+        if features is not None:
+            # Kutu ve nokta rehberleri aynı fotoğrafın görüntü kodlamasını paylaşır.
+            pixels = inputs.pop("pixel_values")
+            if not features:
+                features.append(model.get_image_embeddings(pixels))
+            inputs["image_embeddings"] = features[0]
+        output = model(**inputs, multimask_output=True)
+    masks = processor.image_processor.post_process_masks(
+        output.pred_masks.cpu(), inputs["original_sizes"], inputs["reshaped_input_sizes"],
+    )[0].numpy()
+    return zip(masks, output.iou_scores[0].cpu().numpy())
+
+
+def _duplicate(mask, other, containment=.83):
+    intersection = np.count_nonzero(mask & other)
+    if not intersection:
+        return False
+    first, second = np.count_nonzero(mask), np.count_nonzero(other)
+    return (intersection / (first + second - intersection) >= .60
+            or intersection / min(first, second) >= containment)
+
+
+def _curtain(detection):
+    return detection is not None and detection.label in {"curtain", "draped fabric"}
+
+
+def _agreement(mask, detection):
+    if detection.mask is not None:
+        intersection = np.count_nonzero(mask & detection.mask)
+        return intersection / np.count_nonzero(mask | detection.mask)
+    x1, y1, x2, y2 = detection.bounds
+    inside = np.count_nonzero(mask[y1:y2, x1:x2])
+    area = np.count_nonzero(mask)
+    # Kutu tek başına sınıf atamaz: SAM maskesi kutunun içinde kalmalı
+    # ve yalnız küçük bir yastık/ayak kesiti kadar dar olmamalı.
+    if inside / area < .88:
+        return 0
+    return inside / (area + (x2 - x1) * (y2 - y1) - inside)
+
+
+def _valid(mask, score):
+    return score >= .80 and .002 < mask.mean() < .80
+
+
+def _automatic(photo, yolo, yoloe):
+    detections = _detections(photo, yolo, yoloe)[:10]
+    accepted = []
+    features = []
+    if detections:
+        guides = {"input_boxes": [[list(item.bounds) for item in detections]]}
+        for detection, (masks, scores) in zip(detections, _sam_masks(photo, features, **guides), strict=True):
+            matches = [(_agreement(mask, detection), mask) for mask, score in zip(masks, scores, strict=True)
+                       if _valid(mask, score)]
+            if not matches:
+                continue
+            overlap, mask = max(matches, key=lambda match: match[0])
+            if overlap < (.37 if detection.mask is not None else .48):
+                continue
+            # Perde istemleri aynı kumaşın kısmi kesitlerini verebilir. Bu
+            # durumda daha güçlü adayı tut; ayrık çiçeklere bu kuralı uygulama.
+            if any(_duplicate(mask, other, .40 if _curtain(detection) and _curtain(previous) else .83)
+                   for other, previous in accepted):
+                continue
+            if detection.label in {"flower", "flowers"} and any(
+                previous.label == "flower arrangement"
+                and _inside(detection.bounds, previous.bounds) >= .80
+                for _, previous in accepted
+            ):
+                continue
+            accepted.append((mask, detection))
+
+    if len(accepted) < 5:
+        width, height = photo.size
+        grids = [[width*x, height*y] for y in (.28, .49, .70) for x in (.22, .50, .78)]
+        ranked = [(score, mask) for masks, scores in _sam_masks(photo, features, input_points=[[[point] for point in grids]])
+                  for mask, score in zip(masks, scores, strict=True) if _valid(mask, score)]
+        for _, mask in sorted(ranked, key=lambda pair: pair[0], reverse=True):
+            if any(_duplicate(mask, other, .40 if _curtain(previous) else .83)
+                   for other, previous in accepted):
+                continue
+            # Nokta rehberi bir sınıf kanıtı sağlamaz; seçim kullanıcıya kalır.
+            accepted.append((mask, None))
+            if len(accepted) >= 5:
+                break
+    return accepted
+
+
+def _encode(image, format):
+    buffer = BytesIO()
+    image.save(buffer, format=format)
+    return b64encode(buffer.getvalue()).decode("ascii")
+
+
+def extract_parts(source, box=None, yolo=None, yoloe=None):
+    with Image.open(BytesIO(source)) as raw:
+        photo = ImageOps.exif_transpose(raw).convert("RGB")
+    photo.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    width, height = photo.size
+    if box is None:
+        accepted = _automatic(photo, yolo, yoloe)
+    else:
+        x1, y1, x2, y2 = box
+        masks, scores = next(_sam_masks(photo, input_boxes=[[[x1*width, y1*height, x2*width, y2*height]]]))
+        accepted = [(masks[index], None) for index in scores.argsort()[::-1]
+                    if .002 < masks[index].mean() < .80][:1]
+    source_id = sha256(source).hexdigest()[:12]
+    candidates = []
+    for mask, detection in accepted:
+        alpha = Image.fromarray(mask.astype("uint8") * 255)
+        left, top, right, bottom = alpha.getbbox()
+        rgba = photo.crop((left, top, right, bottom)).convert("RGBA")
+        rgba.putalpha(alpha.crop((left, top, right, bottom)))
+        rgba.thumbnail((600, 600), Image.Resampling.LANCZOS)
+        candidate = {
+            "candidateId": f"{source_id}-{sha256(mask.tobytes()).hexdigest()[:16]}",
+            "png": _encode(rgba, "PNG"),
+            "bounds": [left/width, top/height, right/width, bottom/height],
+            "origin": "automatic" if box is None else "guided",
+        }
+        if detection is not None:
+            name, category = LABELS[detection.label]
+            candidate.update(name=name, category=category, detection={
+                "label": detection.label,
+                "classId": detection.class_id,
+                "confidence": detection.confidence,
+                "model": detection.model,
+            })
+        candidates.append(candidate)
+    response = {"model": MODEL, "revision": REVISION, "candidates": candidates}
+    if box is None:
+        # Flutter aynı EXIF/yön/ölçekle kutu ve maske konumlarını eşler.
+        response.update(previewJpeg=_encode(photo, "JPEG"), analysisSize=[width, height])
+    return response

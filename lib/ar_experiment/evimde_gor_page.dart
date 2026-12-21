@@ -3,11 +3,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:ar_flutter_plugin_plus/ar_flutter_plugin_plus.dart';
 import 'package:ar_flutter_plugin_plus/datatypes/config_planedetection.dart';
 import 'package:ar_flutter_plugin_plus/datatypes/hittest_result_types.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_anchor_manager.dart';
-import 'package:ar_flutter_plugin_plus/managers/ar_location_manager.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_object_manager.dart';
 import 'package:ar_flutter_plugin_plus/managers/ar_session_manager.dart';
 import 'package:ar_flutter_plugin_plus/models/ar_anchor.dart';
@@ -37,510 +35,796 @@ class EvimdeGorPage extends StatefulWidget {
 }
 
 class _EvimdeGorPageState extends State<EvimdeGorPage> {
-  static const _availabilityChannel = MethodChannel(
-    'dekora/arcore_availability',
-  );
-  static const _pathsChannel = MethodChannel('dekora/app_paths');
+  static const _availability = MethodChannel('dekora/arcore_availability');
+  static const _paths = MethodChannel('dekora/app_paths');
+  MethodChannel _placementChannel(int id) =>
+      MethodChannel('dekora/ar_placement_$id');
+  static const _cream = Color(0xfffaf3eb);
+  static const _burgundy = Color(0xff74162b);
+  static const _gold = Color(0xffb48746);
+  static const _ink = Color(0xff484544);
+  static const _searching =
+      'Zemini görmek için telefonu yavaşça hareket ettirin. Mavi zemine dokunun.';
 
   _ArPageState _state = _ArPageState.ready;
-  String _message =
-      'Kompozisyonu zemine dokunarak dik bir pano gibi yerleştir.';
-  String? _panelGltfPath;
-  ARSessionManager? _sessionManager;
-  ARObjectManager? _objectManager;
-  ARAnchorManager? _anchorManager;
-  ARPlaneAnchor? _anchor;
+  String _message = 'Kamerayı açıp dekoru zemine yerleştir.';
+  String? _panelPath;
+  int? _viewId;
+  int _viewGeneration = 0;
+  ARSessionManager? _session;
+  ARObjectManager? _objects;
+  ARAnchorManager? _anchors;
   ARNode? _node;
+  Stopwatch? _cameraTime;
+  bool _loggedTracking = false;
+  bool _placing = false;
+  bool _saving = false;
   bool _closing = false;
   bool _allowPop = false;
-  bool _surfaceReady = false;
-  DateTime? _cameraStartRequestedAt;
-  DateTime? _firstTrackingAt;
-  DateTime? _firstPlaneHitAt;
-  Duration? _planeToGuideDuration;
-  Timer? _searchHintTimer;
-  bool _placementInProgress = false;
-  bool _compositionAdded = false;
+  bool _placed = false;
+  double _scale = 1;
+  double _yaw = 0;
+
+  bool get _active => _state == _ArPageState.ar;
+  bool get _busy => _placing || _saving || _state == _ArPageState.checking;
 
   Future<void> _startAr() async {
-    _cameraStartRequestedAt = DateTime.now();
+    if (_busy || _active || _closing) return;
+    _cameraTime = Stopwatch()..start();
+    _loggedTracking = false;
     setState(() {
       _state = _ArPageState.checking;
-      _message = 'ARCore desteği ve kamera izni kontrol ediliyor…';
+      _message = 'Kamera ve ARCore kontrol ediliyor…';
     });
-
     try {
       if (!Platform.isAndroid) {
-        _showUnsupported('Evimde Gör ilk sürümü yalnızca Android içindir.');
+        _showUnavailable('Evimde Gör bu cihazda 2D olarak kullanılabilir.');
         return;
       }
-      final availability = await _availabilityChannel.invokeMethod<String>(
+      final availability = await _availability.invokeMethod<String>(
         'checkAvailability',
       );
+      if (!mounted || _closing) return;
       if (availability == null || !availability.startsWith('SUPPORTED_')) {
-        _showUnsupported(
-          'Bu cihaz ARCore tarafından desteklenmiyor ($availability).',
-        );
+        _showUnavailable('Bu cihaz ARCore uygulamasını desteklemiyor.');
         return;
       }
-
       var permission = await Permission.camera.status;
       if (!permission.isGranted) permission = await Permission.camera.request();
+      if (!mounted || _closing) return;
       if (!permission.isGranted) {
-        if (!mounted) return;
         setState(() {
           _state = _ArPageState.permissionDenied;
-          _message = permission.isPermanentlyDenied
-              ? 'Kamera izni kalıcı olarak reddedildi. Ayarlardan izin ver.'
-              : 'Evimde Gör için kamera izni gerekiyor.';
+          _message = 'AR için kamera erişimine izin verin.';
         });
         return;
       }
 
-      _panelGltfPath = await _preparePanelFiles();
-      if (!mounted) return;
+      _panelPath ??= await _preparePanelFiles();
+      if (!mounted || _closing) return;
       setState(() {
         _state = _ArPageState.ar;
         _message = availability == 'SUPPORTED_INSTALLED'
-            ? 'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.'
-            : 'Google Play Services for AR kurulumu/güncellemesi gerekebilir.';
+            ? _searching
+            : 'Google Play Services for AR kurulumu gerekebilir.';
       });
-      _scheduleSearchHint();
-    } on PlatformException catch (error) {
-      _showUnsupported('ARCore kontrolü başarısız: ${error.message}');
     } catch (error) {
-      _showUnsupported('Evimde Gör başlatılamadı: $error');
+      _log('AR açılamadı: $error');
+      _showUnavailable(
+        'Kamera açılamadı. ARCore durumunu kontrol edip tekrar deneyin.',
+      );
     }
   }
 
   Future<String> _preparePanelFiles() async {
-    final temporaryPath = await _pathsChannel.invokeMethod<String>(
+    final temporaryPath = await _paths.invokeMethod<String>(
       'temporaryDirectory',
     );
-    if (temporaryPath == null) {
-      throw StateError('Uygulama geçici dizini bulunamadı.');
-    }
-    final panelDirectory = Directory('$temporaryPath/dekora_ar_panel');
-    await panelDirectory.create(recursive: true);
-    final imageFile = File('${panelDirectory.path}/composition.png');
-    final gltfFile = File('${panelDirectory.path}/composition_panel.gltf');
-    final pngDetails = await validateCompositionPng(widget.compositionPng);
-    _logAr(
-      'PNG doğrulandı: ${widget.compositionPng.length} bayt, '
-      '${pngDetails.width}x${pngDetails.height}, '
-      '${pngDetails.nonTransparentPixels} görünür piksel.',
-    );
-    await imageFile.writeAsBytes(widget.compositionPng, flush: true);
-    await gltfFile.writeAsString(
-      buildBaselinePanelGltf(widget.compositionAspectRatio),
+    if (temporaryPath == null) throw StateError('Geçici dizin bulunamadı.');
+    await validateCompositionPng(widget.compositionPng);
+    final folder = Directory('$temporaryPath/dekora_ar_panel');
+    await folder.create(recursive: true);
+    final image = File('${folder.path}/composition.png');
+    final model = File('${folder.path}/composition_panel.gltf');
+    await image.writeAsBytes(widget.compositionPng, flush: true);
+    await model.writeAsString(
+      buildBaselinePanelGltf(widget.compositionAspectRatio, readableBack: true),
       flush: true,
     );
-    // Read back from disk so file-access errors surface before opening AR.
-    final storedPng = await imageFile.readAsBytes();
-    if (storedPng.length != widget.compositionPng.length ||
-        await gltfFile.length() == 0) {
-      throw StateError('Pano dosyaları doğrulanamadı.');
-    }
-    _logAr('Dosyalar okunabilir: PNG=${imageFile.path}, glTF=${gltfFile.path}');
-    return gltfFile.path;
+    return model.path;
   }
 
-  void _showUnsupported(String message) {
-    if (!mounted) return;
+  void _showUnavailable(String message) {
+    if (!mounted || _closing) return;
     setState(() {
+      _clearPlacement();
+      _viewId = null;
+      _session = null;
+      _objects = null;
+      _anchors = null;
       _state = _ArPageState.unsupported;
       _message = message;
     });
   }
 
-  Future<void> _onArViewCreated(
-    ARSessionManager sessionManager,
-    ARObjectManager objectManager,
-    ARAnchorManager anchorManager,
-    ARLocationManager locationManager,
-  ) async {
-    _sessionManager = sessionManager;
-    _objectManager = objectManager;
-    _anchorManager = anchorManager;
-    sessionManager.onPlaneOrPointTap = _onPlaneTapped;
-    sessionManager.onTrackingStateChanged = _onTrackingStateChanged;
-
-    try {
-      await _configureSession(showPlanes: true, showGuide: true);
-      objectManager.onInitialize(androidScaleFactor: 1, iosScaleFactor: 1);
-    } on PlatformException catch (error) {
-      _showUnsupported('AR oturumu açılamadı: ${error.message}');
-    } catch (error) {
-      _showUnsupported('AR oturumu hatası: $error');
-    }
-  }
-
-  void _onTrackingStateChanged(String state, String reason) {
-    if (state == 'TRACKING' && _firstTrackingAt == null) {
-      _firstTrackingAt = DateTime.now();
-      if (mounted) setState(() {});
-    }
-  }
-
-  void _scheduleSearchHint() {
-    _searchHintTimer?.cancel();
-    _searchHintTimer = Timer(const Duration(seconds: 10), () {
-      if (_anchor == null && !_surfaceReady) {
-        _setMessage(
-          'Mavi alan görünüyorsa algılanan zemine dokunun. Görünmüyorsa desenli ve iyi aydınlatılmış bir zemini yavaşça tarayın.',
+  Future<void> _onAndroidViewCreated(int id) async {
+    if (!mounted || !_active || _closing) return;
+    final session = ARSessionManager(
+      id,
+      context,
+      PlaneDetectionConfig.horizontal,
+    );
+    final objects = ARObjectManager(id);
+    _viewId = id;
+    _session = session;
+    _objects = objects;
+    _anchors = ARAnchorManager(id);
+    session.onPlaneOrPointTap = (results) => _onPlaneTapped(id, results);
+    session.onTrackingStateChanged = (state, reason) {
+      if (_isCurrent(id) && !_loggedTracking && state == 'TRACKING') {
+        _loggedTracking = true;
+        _log(
+          'Kamera isteği → ARCore takibi: ${_cameraTime?.elapsedMilliseconds} ms',
         );
       }
+    };
+    try {
+      await _setPlanes(session, true);
+      if (_isCurrent(id)) {
+        objects.onInitialize(androidScaleFactor: 1, iosScaleFactor: 1);
+      }
+    } catch (error) {
+      _log('AR oturumu açılamadı: $error');
+      if (_isCurrent(id))
+        _showUnavailable('AR oturumu başlatılamadı. Tekrar deneyin.');
+    }
+  }
+
+  Future<void> _setPlanes(ARSessionManager session, bool visible) =>
+      session.onInitialize(
+        showAnimatedGuide: false,
+        showFeaturePoints: false,
+        showPlanes: visible,
+        showWorldOrigin: false,
+        handleTaps: true,
+        handlePans: false,
+        handleRotation: false,
+      );
+
+  bool _isCurrent(int id) => mounted && !_closing && _active && _viewId == id;
+
+  Future<void> _onPlaneTapped(int id, List<ARHitTestResult> results) async {
+    if (!_isCurrent(id) || _placed || _busy) return;
+    final session = _session;
+    final anchors = _anchors;
+    final objects = _objects;
+    final path = _panelPath;
+    if (session == null || anchors == null || objects == null || path == null)
+      return;
+    final hit = results
+        .where((result) => result.type == ARHitTestResultType.plane)
+        .firstOrNull;
+    if (hit == null) {
+      setState(() => _message = 'Algılanan mavi zemine dokunun.');
+      return;
+    }
+
+    setState(() {
+      _placing = true;
+      _message = 'Dekor zemine yerleştiriliyor…';
+    });
+    final elapsed = Stopwatch()..start();
+    ARNode? node;
+    final anchor = ARPlaneAnchor(transformation: hit.worldTransform);
+    var anchorAdded = false;
+    try {
+      anchorAdded = await anchors.addAnchor(anchor) ?? false;
+      if (!_isCurrent(id)) return;
+      if (!anchorAdded) throw StateError('ARCore anchor oluşturamadı.');
+      final cameraPose = await session.getCameraPose();
+      final anchorPose = await session.getPose(anchor);
+      if (!_isCurrent(id)) return;
+      final orient = panelRotationFacingCamera(
+        anchorTransform: anchorPose ?? hit.worldTransform,
+        cameraPose: cameraPose,
+      );
+      _yaw = orient.w;
+      node = createBaselinePanelNode(path, rotation: orient);
+      _applyNodeScale(node);
+      final queued = await objects.addNode(node, planeAnchor: anchor) ?? false;
+      if (!_isCurrent(id)) return;
+      if (!queued) throw StateError('Dekor isteği kabul edilmedi.');
+      _log('Geçerli yüzey → model kuyruğu: ${elapsed.elapsedMilliseconds} ms');
+
+      // Native sonuç bu node'un izlenen anchor ile Filament sahnesinde
+      // çizildiği kareye bağlıdır. Future tamamlanınca timeout iptal olur.
+      final visible = await _placementChannel(id)
+          .invokeMethod<bool>('awaitPlacement', {'name': node.name})
+          .timeout(const Duration(seconds: 8));
+      if (!_isCurrent(id)) return;
+      if (visible != true) throw StateError('Filament yerleşimi doğrulamadı.');
+      setState(() {
+        _node = node;
+        _placed = true;
+        _placing = false;
+      });
+      _log('Geçerli yüzey → görünür dekor: ${elapsed.elapsedMilliseconds} ms');
+    } catch (error) {
+      _log('Yerleştirme tamamlanamadı: $error');
+      if (!_isCurrent(id)) return;
+      if (node != null) objects.removeNode(node);
+      if (anchorAdded) anchors.removeAnchor(anchor);
+      // Görünmeyen ya da geciken yerleşimin eski modelini yeni denemeye taşıma.
+      if (node != null) {
+        _reopenAr('Dekor yerleştirilemedi. Zemini tarayıp tekrar dokunun.');
+      } else {
+        setState(() => _message = 'Zemin sabitlenemedi. Tekrar dokunun.');
+      }
+    } finally {
+      if (_isCurrent(id) && _placing) setState(() => _placing = false);
+    }
+  }
+
+  void _applyNodeScale(ARNode node) {
+    node.transform = vector.Matrix4.compose(
+      vector.Vector3.zero(),
+      vector.Quaternion.axisAngle(vector.Vector3(0, 1, 0), _yaw),
+      vector.Vector3.all(_scale),
+    );
+  }
+
+  void _changeScale(double amount) {
+    setState(() {
+      _scale = (_scale + amount).clamp(.6, 1.4);
+      if (_node case final node?) _applyNodeScale(node);
     });
   }
 
-  Future<void> _configureSession({
-    required bool showPlanes,
-    required bool showGuide,
-  }) async {
-    await _sessionManager?.onInitialize(
-      showAnimatedGuide: showGuide,
-      autoHideCoachingOverlay: !showGuide,
-      showFeaturePoints: false,
-      showPlanes: showPlanes,
-      showWorldOrigin: false,
-      handleTaps: true,
-      handlePans: false,
-      handleRotation: false,
-    );
-  }
-
-  Future<void> _onPlaneTapped(List<ARHitTestResult> results) async {
-    _logAr(
-      'Dokunma alındı: ${results.length} hit, '
-      'türler=${results.map((result) => result.type.name).join(',')}',
-    );
-    if (_anchor != null) {
-      _logAr('Yerleştirme atlandı: mevcut anchor var.');
-      _setMessage('Yeniden yerleştirmek için “Sıfırla”ya bas.');
-      return;
-    }
-    if (_placementInProgress) {
-      _logAr('Yerleştirme atlandı: önceki deneme devam ediyor.');
-      return;
-    }
-
-    ARHitTestResult? planeHit;
-    for (final result in results) {
-      if (result.type == ARHitTestResultType.plane) {
-        planeHit = result;
-        break;
-      }
-    }
-    if (planeHit == null) {
-      _logAr('Geçerli yatay plane hit bulunamadı.');
-      _setMessage('Algılanan zemine tekrar dokunun.');
-      return;
-    }
-
-    if (!_surfaceReady) {
-      _surfaceReady = true;
-      _firstPlaneHitAt = DateTime.now();
-      _searchHintTimer?.cancel();
-      _setMessage('Yerleştirmek için zemine dokunun.');
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final planeHitAt = _firstPlaneHitAt;
-        if (!mounted || planeHitAt == null) return;
-        setState(() {
-          _planeToGuideDuration = DateTime.now().difference(planeHitAt);
-        });
-      });
-    }
-    _logAr('Geçerli yatay plane hit bulundu: mesafe=${planeHit.distance} m.');
-
-    final gltfPath = _panelGltfPath;
-    if (gltfPath == null) {
-      _logAr('Yerleştirme başarısız: glTF yolu yok.', level: 900);
-      _setMessage('Kompozisyon dosyası bulunamadı.');
-      return;
-    }
-    _placementInProgress = true;
-    _setMessage('Kompozisyon zemine yerleştiriliyor…');
-    ARPlaneAnchor? addedAnchor;
-    ARNode? pendingNode;
-    try {
-      final anchor = ARPlaneAnchor(transformation: planeHit.worldTransform);
-      _logAr('Anchor oluşturma isteği gönderiliyor: ${anchor.name}.');
-      final anchorAdded = await _anchorManager?.addAnchor(anchor) ?? false;
-      _logAr('Anchor sonucu: $anchorAdded (${anchor.name}).');
-      if (!anchorAdded) {
-        _setMessage('Sabitleme noktası oluşturulamadı. Tekrar dokunun.');
-        return;
-      }
-      addedAnchor = anchor;
-
-      // Same node transform as physically visible 4aae073: no extra rotation.
-      final node = createBaselinePanelNode(gltfPath);
-      pendingNode = node;
-      _logAr('Kompozisyon node isteği: ${node.name}; baseline=4aae073');
-      final nodeAdded =
-          await _objectManager?.addNode(node, planeAnchor: anchor) ?? false;
-      _logAr('Node kuyruğa kabul sonucu: $nodeAdded (${node.name}).');
-      if (!nodeAdded) {
-        throw StateError('Kompozisyon node isteği reddedildi.');
-      }
-
-      _anchor = anchor;
-      _node = node;
-      _compositionAdded = true;
-      _logAr(
-        'Kompozisyon yükleme kuyruğuna alındı; görünürlük henüz doğrulanmadı.',
-      );
-      _setMessage(
-        'Kompozisyon yükleme isteği alındı. Görünüyorsa onaylayın; görünmüyorsa yeniden deneyin.',
-      );
-    } catch (error, stackTrace) {
-      _logAr(
-        'Yerleştirme istisnası: $error',
-        level: 1000,
-        error: error,
-        stackTrace: stackTrace,
-      );
-      if (pendingNode != null) _objectManager?.removeNode(pendingNode);
-      _node = null;
-      _anchor = null;
-      _compositionAdded = false;
-      if (addedAnchor != null) {
-        _anchorManager?.removeAnchor(addedAnchor);
-      }
-      _setMessage(
-        'Yerleştirme tamamlanamadı. Algılanan zemine tekrar dokunun.',
-      );
-    } finally {
-      _placementInProgress = false;
-    }
-  }
-
-  Future<void> _resetPlacement() async {
-    _logAr('Yerleştirme sıfırlanıyor.');
-    final node = _node;
-    final anchor = _anchor;
-    if (node != null) _objectManager?.removeNode(node);
-    if (anchor != null) _anchorManager?.removeAnchor(anchor);
+  void _clearPlacement() {
     _node = null;
-    _anchor = null;
-    _compositionAdded = false;
-    _surfaceReady = false;
-    _firstPlaneHitAt = null;
-    _planeToGuideDuration = null;
-    await _configureSession(showPlanes: true, showGuide: true);
-    _setMessage(
-      'Zemini bulmak için telefonu yavaşça sağa sola hareket ettirin.',
-    );
-    _scheduleSearchHint();
+    _placed = false;
+    _placing = false;
   }
 
-  Future<void> _confirmCompositionVisible() async {
-    if (!_compositionAdded || _node == null || _anchor == null) return;
-    await _configureSession(showPlanes: false, showGuide: false);
-    _compositionAdded = false;
-    _logAr(
-      'Kompozisyon görünürlüğü kullanıcı tarafından onaylandı; rehber gizlendi.',
-    );
-    _setMessage(
-      'Kompozisyon sabitlendi. Pano ölçeği görseldir; gerçek ürün ölçüsü değildir.',
-    );
+  void _reopenAr(String message) {
+    setState(() {
+      _viewId = null;
+      _session = null;
+      _objects = null;
+      _anchors = null;
+      _clearPlacement();
+      _viewGeneration++;
+      _message = message;
+    });
   }
 
-  Future<void> _retryAfterInvisibleModel() async {
-    _logAr('Görünmeyen model bildirildi; yerleştirme temizleniyor.');
-    await _resetPlacement();
-    _setMessage('Algılanan zemine tekrar dokunun.');
+  Future<void> _reset() async {
+    if (_busy) return;
+    final id = _viewId;
+    if (!_active || id == null) {
+      setState(() => _scale = 1);
+      return;
+    }
+    final name = _node?.name;
+    setState(() {
+      _clearPlacement();
+      _placing = true;
+      _scale = 1;
+      _message = _searching;
+    });
+    try {
+      await _placementChannel(id)
+          .invokeMethod<void>('resetPlacement', {'name': name})
+          .timeout(const Duration(seconds: 2));
+    } catch (error) {
+      _log('AR sıfırlama: $error');
+      if (_isCurrent(id)) _reopenAr(_searching);
+    } finally {
+      if (_isCurrent(id)) setState(() => _placing = false);
+    }
   }
 
-  void _logAr(
-    String message, {
-    int level = 800,
-    Object? error,
-    StackTrace? stackTrace,
-  }) {
-    // Native Android log survives release builds (dart:developer may not).
-    unawaited(
-      _pathsChannel
-          .invokeMethod<void>('logAr', {
-            'message': '$message${error == null ? '' : ' | $error'}',
-          })
-          .catchError((Object failure) {
-            debugPrint('DEKORA_AR log error: $failure; $message');
-          }),
-    );
+  Future<void> _saveCameraView() async {
+    final id = _viewId;
+    final node = _node;
+    if (id == null || node == null || !_placed || _busy) return;
+    setState(() => _saving = true);
+    try {
+      final png = await _placementChannel(id)
+          .invokeMethod<Uint8List>('capturePlacement', {'name': node.name})
+          .timeout(const Duration(seconds: 6));
+      if (png == null || !_isCurrent(id)) return;
+      await const MethodChannel('dekora/transfers')
+          .invokeMethod<void>('saveImage', {'png': png});
+      if (mounted) _notice('Görünüm Galeri’de DEKORA klasörüne kaydedildi.');
+    } catch (error) {
+      _log('AR görünümü kaydedilemedi: $error');
+      if (mounted)
+        _notice('Görünüm kaydedilemedi. Dekoru kadraja alıp tekrar deneyin.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
-  void _setMessage(String message) {
-    if (mounted) setState(() => _message = message);
+  void _notice(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Duration? _durationBetween(DateTime? start, DateTime? end) {
-    if (start == null || end == null) return null;
-    return end.difference(start);
+  void _log(String text) {
+    assert(() {
+      debugPrint('DEKORA_AR $text');
+      return true;
+    }());
   }
 
-  Future<void> _close() async {
+  void _show2D() {
+    if (_busy || !_active || _closing) return;
+    setState(() {
+      _clearPlacement();
+      _state = _ArPageState.ready;
+      _viewId = null;
+      _session = null;
+      _objects = null;
+      _anchors = null;
+      _message = 'Kamerayı açıp dekoru zemine yerleştir.';
+    });
+    // PlatformView kaldırıldığında eklentinin native dispose'u kamerayı kapatır.
+  }
+
+  Future<void> _close([bool checkMeasurements = false]) async {
     if (_closing) return;
     _closing = true;
-    _searchHintTimer?.cancel();
-    await _sessionManager?.dispose();
-    _sessionManager = null;
-    if (!mounted) return;
-    setState(() => _allowPop = true);
+    setState(() {
+      _state = _ArPageState.ready;
+      _allowPop = true;
+      _viewId = null;
+    });
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(checkMeasurements);
   }
 
   @override
-  void dispose() {
-    _searchHintTimer?.cancel();
-    if (!_closing) _sessionManager?.dispose();
-    _sessionManager = null;
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: _allowPop,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _close();
-      },
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: _allowPop,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _close();
+    },
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: _cream,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
       child: Scaffold(
-        backgroundColor: const Color(0xFF181818),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF741F35),
-          foregroundColor: Colors.white,
-          title: const Text('Evimde Gör'),
-          leading: IconButton(
-            key: const Key('closeViewInRoom'),
-            onPressed: _close,
-            tooltip: 'Editöre dön',
-            icon: const Icon(Icons.arrow_back),
+        backgroundColor: _cream,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth.clamp(0.0, 560.0);
+              final s = width / 909;
+              return Center(
+                child: SizedBox(
+                  width: width,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14 * s),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _brand(s),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            23 * s,
+                            27 * s,
+                            23 * s,
+                            32 * s,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Evimde Gör.',
+                                style: TextStyle(
+                                  fontFamily: 'serif',
+                                  color: _burgundy,
+                                  fontSize: 64 * s,
+                                  height: 1.08,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: 13 * s),
+                              Text(
+                                'Seçtiğiniz dekoru evinizde AR ile önizleyin.',
+                                style: TextStyle(
+                                  color: _ink,
+                                  fontSize: 31 * s,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(child: _stage(s)),
+                        SizedBox(height: 36 * s),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _action(
+                                s,
+                                Icons.download_outlined,
+                                'Görünümü Kaydet',
+                                _placed && !_busy ? _saveCameraView : null,
+                                filled: true,
+                              ),
+                            ),
+                            SizedBox(width: 20 * s),
+                            Expanded(
+                              child: _action(
+                                s,
+                                Icons.straighten,
+                                'Ölçüleri Kontrol Et',
+                                _busy ? null : () => _close(true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            18 * s,
+                            27 * s,
+                            18 * s,
+                            29 * s,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                color: _gold,
+                                size: 34 * s,
+                              ),
+                              SizedBox(width: 11 * s),
+                              Flexible(
+                                child: Text(
+                                  'AR görünümü temsili; ölçüleri ayrıca doğrulayın.',
+                                  style: TextStyle(
+                                    color: _ink,
+                                    fontSize: 25 * s,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
-        body: switch (_state) {
-          _ArPageState.ar => _buildArView(),
-          _ => _buildStartView(),
-        },
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _buildArView() {
-    return Stack(
-      fit: StackFit.expand,
+  Widget _brand(double s) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: 129 * s),
+    child: Stack(
+      alignment: Alignment.center,
       children: [
-        ARView(
-          onARViewCreated: _onArViewCreated,
-          planeDetectionConfig: PlaneDetectionConfig.horizontal,
-          permissionPromptDescription:
-              'Evimde Gör için kamera erişimi gerekiyor.',
-          permissionPromptButtonText: 'İzin ver',
-        ),
-        Positioned(
-          left: 12,
-          right: 12,
-          top: 12,
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 8 * s),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _ArMessageCard(message: _message),
-              const SizedBox(height: 8),
-              _ArTimingCard(
-                requestToTracking: _durationBetween(
-                  _cameraStartRequestedAt,
-                  _firstTrackingAt,
+              Text(
+                'DEKORA',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 56 * s,
+                  letterSpacing: 3 * s,
+                  color: _burgundy,
+                  height: 1.05,
                 ),
-                planeToGuide: _planeToGuideDuration,
+              ),
+              Image.asset(
+                'assets/editor/ar_header_leaf.png',
+                height: 33 * s,
+                excludeFromSemantics: true,
               ),
             ],
           ),
         ),
+        Positioned.fill(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              key: const Key('closeViewInRoom'),
+              tooltip: 'Editöre dön',
+              onPressed: _close,
+              icon: Icon(Icons.arrow_back, color: _burgundy, size: 45 * s),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: EdgeInsets.only(right: 20 * s),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.favorite_border, color: _burgundy, size: 47 * s),
+                    SizedBox(width: 35 * s),
+                    Icon(
+                      Icons.shopping_cart_outlined,
+                      color: _burgundy,
+                      size: 47 * s,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _stage(double s) => ClipRRect(
+    borderRadius: BorderRadius.circular(26 * s),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_active)
+          AndroidView(
+            key: ValueKey(_viewGeneration),
+            viewType: 'ar_flutter_plugin_plus',
+            layoutDirection: TextDirection.ltr,
+            creationParams: const <String, Object>{'dekoraPlacement': true},
+            creationParamsCodec: const StandardMessageCodec(),
+            onPlatformViewCreated: _onAndroidViewCreated,
+          )
+        else
+          ColoredBox(
+            color: const Color(0xffe9d9c8),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(38 * s),
+                child: Transform.scale(
+                  scale: _scale,
+                  child: Image.memory(
+                    widget.compositionPng,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned(
-          left: 16,
-          right: 16,
-          bottom: 22,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          left: 26 * s,
+          right: 24 * s,
+          top: 27 * s,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_compositionAdded) ...[
-                FilledButton.icon(
-                  key: const Key('confirmCompositionVisibleButton'),
-                  onPressed: _confirmCompositionVisible,
-                  icon: const Icon(Icons.visibility),
-                  label: const Text('Kompozisyon görünüyor'),
+              Expanded(
+                child: Align(alignment: Alignment.topLeft, child: _status(s)),
+              ),
+              SizedBox(width: 14 * s),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _cream,
+                  borderRadius: BorderRadius.circular(40 * s),
                 ),
-                TextButton(
-                  key: const Key('compositionInvisibleButton'),
-                  onPressed: _retryAfterInvisibleModel,
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
-                  child: const Text('Görünmüyor, yeniden dene'),
+                child: Padding(
+                  padding: EdgeInsets.all(7 * s),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _mode(
+                        s,
+                        '2D',
+                        !_active,
+                        _active && !_busy ? _show2D : null,
+                      ),
+                      _mode(
+                        s,
+                        'AR',
+                        _active,
+                        !_active && !_busy ? _startAr : null,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+        if (_state == _ArPageState.permissionDenied)
+          Align(
+            alignment: Alignment.center,
+            child: FilledButton(
+              onPressed: openAppSettings,
+              child: const Text('Uygulama ayarlarını aç'),
+            ),
+          ),
+        Positioned(
+          left: 26 * s,
+          right: 24 * s,
+          bottom: 27 * s,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
               FilledButton.icon(
                 key: const Key('resetViewInRoom'),
-                onPressed: _placementInProgress ? null : _resetPlacement,
-                icon: const Icon(Icons.restart_alt),
-                label: const Text('Yerleştirmeyi sıfırla'),
+                onPressed: _busy ? null : _reset,
+                icon: Icon(Icons.replay_rounded, size: 42 * s),
+                label: Text(
+                  'Sıfırla',
+                  style: TextStyle(
+                    fontSize: 28 * s,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  foregroundColor: _burgundy,
+                  backgroundColor: _cream,
+                  minimumSize: Size(0, 71 * s),
+                  padding: EdgeInsets.symmetric(horizontal: 24 * s),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _cream,
+                  borderRadius: BorderRadius.circular(40 * s),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Görsel ölçeği küçült',
+                      onPressed: _busy || _scale <= .61
+                          ? null
+                          : () => _changeScale(-.1),
+                      icon: Icon(Icons.remove, color: _burgundy, size: 41 * s),
+                    ),
+                    SizedBox(
+                      height: 35 * s,
+                      child: const VerticalDivider(
+                        width: 1,
+                        color: Color(0xffcbbdaf),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Görsel ölçeği büyüt',
+                      onPressed: _busy || _scale >= 1.39
+                          ? null
+                          : () => _changeScale(.1),
+                      icon: Icon(Icons.add, color: _burgundy, size: 41 * s),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 
-  Widget _buildStartView() {
-    final checking = _state == _ArPageState.checking;
-    final permissionDenied = _state == _ArPageState.permissionDenied;
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.view_in_ar, color: Color(0xFFB68A3A), size: 72),
-              const SizedBox(height: 18),
-              const Text(
-                'Kompozisyonunu mekâna yerleştir',
-                textAlign: TextAlign.center,
+  Widget _status(double s) {
+    final color = _placed ? const Color(0xff285936) : _burgundy;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _placed ? const Color(0xffe6f0e4) : _cream,
+        borderRadius: BorderRadius.circular(31 * s),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 20 * s, vertical: 13 * s),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _placed ? Icons.check_circle : Icons.info_outline,
+              size: 36 * s,
+              color: _placed ? const Color(0xff47874b) : _gold,
+            ),
+            SizedBox(width: 12 * s),
+            Flexible(
+              child: Text(
+                _placed ? 'Dekor yerleştirildi' : _message,
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
+                  color: color,
+                  fontSize: (_placed ? 29 : 24) * s,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 12),
-              _ArMessageCard(message: _message),
-              const SizedBox(height: 12),
-              const Text(
-                'Pano ölçeği yalnızca görsel önizlemedir; gerçek ürün ölçüsü değildir.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 24),
-              if (checking)
-                const CircularProgressIndicator()
-              else ...[
-                FilledButton.icon(
-                  key: const Key('startViewInRoom'),
-                  onPressed: _startAr,
-                  icon: const Icon(Icons.camera_alt_outlined),
-                  label: const Text('Kamerayı aç'),
-                ),
-                if (permissionDenied)
-                  TextButton(
-                    onPressed: openAppSettings,
-                    child: const Text('Uygulama ayarlarını aç'),
-                  ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  Widget _mode(double s, String text, bool active, VoidCallback? press) =>
+      Semantics(
+        selected: active,
+        child: TextButton(
+          key: text == 'AR' ? const Key('startViewInRoom') : null,
+          onPressed: press,
+          style: TextButton.styleFrom(
+            minimumSize: Size(94 * s, 56 * s),
+            padding: EdgeInsets.zero,
+            foregroundColor: _ink,
+            backgroundColor: active ? _burgundy : Colors.transparent,
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: active ? Colors.white : _ink,
+              fontSize: 27 * s,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+
+  Widget _action(
+    double s,
+    IconData icon,
+    String label,
+    VoidCallback? onPressed, {
+    bool filled = false,
+  }) {
+    final style = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(0, 89 * s)),
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12 * s)),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(23 * s)),
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? _ink.withValues(alpha: .55)
+            : filled
+            ? Colors.white
+            : _burgundy,
+      ),
+      backgroundColor: filled
+          ? WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? const Color(0xffe9ded4)
+                  : _burgundy,
+            )
+          : null,
+      side: filled
+          ? null
+          : WidgetStatePropertyAll(
+              BorderSide(color: _burgundy, width: 2.5 * s),
+            ),
+    );
+    final contents = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 43 * s),
+          SizedBox(width: 14 * s),
+          Text(
+            label,
+            style: TextStyle(fontSize: 30 * s, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+    return filled
+        ? FilledButton(onPressed: onPressed, style: style, child: contents)
+        : OutlinedButton(onPressed: onPressed, style: style, child: contents);
   }
 }
 
@@ -554,7 +838,7 @@ vector.Vector4 panelRotationFacingCamera({
   final determinant = worldToAnchor.invert();
   if (determinant == 0) return vector.Vector4(0, 1, 0, 0);
   final cameraInAnchor = worldToAnchor.transform3(cameraPose.getTranslation());
-  final yaw = cameraInAnchor.z < 0 ? math.pi : 0.0;
+  final yaw = math.atan2(cameraInAnchor.x, cameraInAnchor.z);
   return vector.Vector4(0, 1, 0, yaw);
 }
 
@@ -590,73 +874,5 @@ validateCompositionPng(Uint8List bytes) async {
     }
   } finally {
     codec.dispose();
-  }
-}
-
-class _ArMessageCard extends StatelessWidget {
-  const _ArMessageCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFB68A3A)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white),
-        ),
-      ),
-    );
-  }
-}
-
-class _ArTimingCard extends StatelessWidget {
-  const _ArTimingCard({
-    required this.requestToTracking,
-    required this.planeToGuide,
-  });
-
-  final Duration? requestToTracking;
-  final Duration? planeToGuide;
-
-  String _milliseconds(Duration? duration) =>
-      duration == null ? 'bekleniyor' : '${duration.inMilliseconds} ms';
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.62),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: DefaultTextStyle(
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Kamera isteği → AR takibi: ${_milliseconds(requestToTracking)}',
-              ),
-              const Text(
-                'İlk canlı görüntü ve düzlemin ilk bulunduğu an: eklenti bildirmiyor',
-              ),
-              Text(
-                'İlk geçerli düzlem dokunuşu → rehber: ${_milliseconds(planeToGuide)}',
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

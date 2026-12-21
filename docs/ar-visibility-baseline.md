@@ -1,5 +1,11 @@
 # AR görünürlüğü: 4aae073 referansına dönüş
 
+> **Tarihsel deney kaydı.** Bu belge `527e746` sonrasındaki görünürlük
+> regresyonunu ayırmak için hazırlanmış baseline kaydıdır. Güncel HEAD
+> `ca21ce5` ve görünür kompozisyon daha sonra kullanıcı tarafından görülmüştür;
+> buna rağmen aynalama, olay sürelerinin doğru anlamlandırılması ve tam A50 AR
+> kabulü tamamlanmış değildir.
+
 Başlangıç: feature/evimde-gor-v1, 527e746, temiz çalışma dizini.
 Önceki commitler korunmuştur; main birleştirmesi yapılmamıştır.
 

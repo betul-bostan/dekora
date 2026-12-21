@@ -1,0 +1,14 @@
+# Ayrı yerel deney ortamında doğrulanan sürümler (Python 3.11.7).
+torch==2.2.2
+torchvision==0.17.2
+transformers==4.36.2
+huggingface-hub==0.20.3
+safetensors==0.4.2
+ultralytics==8.3.235
+Pillow==10.2.0
+numpy==1.26.4
+opencv-python-headless==4.9.0.80
+fastapi==0.115.6
+uvicorn==0.34.0
+python-multipart==0.0.20
+httpx==0.28.1

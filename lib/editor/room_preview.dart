@@ -1,20 +1,39 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../app/dekora_app.dart';
+import '../room_analysis/room_analysis_client.dart';
+import 'catalog_product.dart';
 import 'decor_item.dart';
 import 'editor_controller.dart';
+import 'photo_curtain_recolor.dart';
+import 'room_placement_guide.dart';
 
 class RoomPreview extends StatelessWidget {
   const RoomPreview({
     required this.controller,
     this.exportMode = false,
+    this.roomPhoto,
+    this.roomPhotoLabel,
+    this.roomAnalysis,
+    this.curtainTint,
+    this.curtainSelected = false,
+    this.onCurtainTap,
+    this.paintOrder,
     super.key,
   });
 
   final EditorController controller;
   final bool exportMode;
+  final Uint8List? roomPhoto;
+  final String? roomPhotoLabel;
+  final RoomAnalysis? roomAnalysis;
+  final int? curtainTint;
+  final bool curtainSelected;
+  final VoidCallback? onCurtainTap;
+  final List<DecorItem>? paintOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -35,23 +54,134 @@ class RoomPreview extends StatelessWidget {
               constraints.maxWidth,
               constraints.maxHeight,
             );
+            final analysis = roomAnalysis;
+            final photoRect =
+                !exportMode &&
+                    analysis != null &&
+                    roomPhoto != null &&
+                    !analysis.size.isEmpty
+                ? Alignment.center.inscribe(
+                    applyBoxFit(
+                      BoxFit.contain,
+                      analysis.size,
+                      canvasSize,
+                    ).destination,
+                    Offset.zero & canvasSize,
+                  )
+                : null;
+            final decorArea = photoRect ?? (Offset.zero & canvasSize);
+            final curtain =
+                photoRect != null && identical(roomPhoto, analysis?.photo)
+                ? analysis?.curtain
+                : null;
+            final warning =
+                photoRect != null && identical(roomPhoto, analysis!.photo)
+                ? roomOverlapWarning(analysis, photoRect, [
+                    for (final entry in controller.placements.entries)
+                      if (entry.value.opacity > 0)
+                        _decorBounds(entry.key, entry.value, decorArea),
+                  ])
+                : null;
             return Stack(
               key: const Key('designStack'),
               fit: StackFit.expand,
               children: [
-                if (!exportMode) const _RoomLayer(key: Key('layer-room')),
-                for (final item in controller.layerOrder)
+                if (!exportMode)
+                  if (roomPhoto case final photo?)
+                    Positioned.fromRect(
+                      rect: photoRect ?? (Offset.zero & canvasSize),
+                      child: Image.memory(
+                        photo,
+                        key: const Key('layer-room-photo'),
+                        fit: BoxFit.contain,
+                        cacheWidth: 1080,
+                      ),
+                    )
+                  else
+                    const _RoomLayer(key: Key('layer-room')),
+                if (curtain != null)
+                  Positioned.fromRect(
+                    rect: photoRect!,
+                    child: LayoutBuilder(
+                      builder: (context, limits) {
+                        // Hem dokunuş hem kesit, yönü düzeltilmiş fotoğrafın
+                        // aynı ölçeği ve aynı ofseti üzerinden dönüştürülür.
+                        final scale = limits.maxWidth / analysis!.size.width;
+                        final maskRect = Rect.fromLTWH(
+                          curtain.bounds.left * scale,
+                          curtain.bounds.top * scale,
+                          curtain.bounds.width * scale,
+                          curtain.bounds.height * scale,
+                        );
+                        final tint = curtainTint;
+                        final lightFabric = tint == catalogColors['Krem']
+                            ? const Color(0xffeee1c9)
+                            : tint == catalogColors['Pembe']
+                            ? const Color(0xfff1b7ca)
+                            : null;
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (tint != null || curtainSelected)
+                              Positioned.fromRect(
+                                rect: maskRect,
+                                child: IgnorePointer(
+                                  child: lightFabric != null
+                                      ? Image(
+                                          image: PhotoCurtainRecolor(
+                                            curtain,
+                                            lightFabric,
+                                          ),
+                                          fit: BoxFit.fill,
+                                        )
+                                      : tint != null
+                                      ? ColorFiltered(
+                                          colorFilter: _photoCurtainColor(
+                                            curtain,
+                                            tint,
+                                          ),
+                                          child: Image.memory(
+                                            curtain.cutout,
+                                            fit: BoxFit.fill,
+                                          ),
+                                        )
+                                      : Image.memory(
+                                          curtain.cutout,
+                                          fit: BoxFit.fill,
+                                          color: const Color(0x44D9B75E),
+                                          colorBlendMode: BlendMode.srcIn,
+                                        ),
+                                ),
+                              ),
+                            if (onCurtainTap case final select?)
+                              GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTapUp: (details) {
+                                  if (curtain.contains(
+                                    details.localPosition / scale,
+                                  ))
+                                    select();
+                                },
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                for (final item in paintOrder ?? controller.layerOrder)
                   if (controller.placementOf(item) case final placement?)
                     _PositionedDecor(
                       key: Key('layer-${item.name}'),
                       item: item,
+                      bounds: _decorBounds(item, placement, decorArea),
                       placement: placement,
-                      canvasSize: canvasSize,
+                      canvasSize: decorArea.size,
                       isSelected:
                           !exportMode && controller.selectedItem == item,
                       controller: controller,
                       interactive: !exportMode,
                     ),
+                ?warning,
                 if (!exportMode && controller.isEmpty)
                   const Align(
                     alignment: Alignment.topCenter,
@@ -66,6 +196,35 @@ class RoomPreview extends StatelessWidget {
                       ),
                     ),
                   ),
+                // AR kompozisyonuna arka plan ve önizleme etiketi dahil edilmez.
+                if (!exportMode)
+                  if (roomPhotoLabel case final label?)
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 8,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                label,
+                                style: Theme.of(context).textTheme.labelSmall,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
               ],
             );
           },
@@ -75,9 +234,34 @@ class RoomPreview extends StatelessWidget {
   }
 }
 
+Rect _decorBounds(DecorItem item, DecorPlacement placement, Rect area) {
+  final (widthFraction, heightFraction, aspect) = switch (item) {
+    _ when item.sampleCurtain != null => (.78, .55, item.imageAspectRatio!),
+    DecorItem.led => (.46, .16, 4.0),
+    DecorItem.throne => (.30, .32, .8),
+    DecorItem.goldenPanel => (.25, .42, item.imageAspectRatio!),
+    _ => (.45, .46, item.imageAspectRatio ?? 1),
+  };
+  final width =
+      math.min(
+        area.width * widthFraction,
+        area.height * heightFraction * aspect,
+      ) *
+      placement.scale;
+  return Rect.fromCenter(
+    center: Offset(
+      area.left + placement.x * area.width,
+      area.top + placement.y * area.height,
+    ),
+    width: width,
+    height: width / aspect,
+  );
+}
+
 class _PositionedDecor extends StatelessWidget {
   const _PositionedDecor({
     required this.item,
+    required this.bounds,
     required this.placement,
     required this.canvasSize,
     required this.isSelected,
@@ -87,96 +271,70 @@ class _PositionedDecor extends StatelessWidget {
   });
 
   final DecorItem item;
+  final Rect bounds;
   final DecorPlacement placement;
   final Size canvasSize;
   final bool isSelected;
   final EditorController controller;
   final bool interactive;
 
-  Size get _size {
-    final base = switch (item) {
-      DecorItem.curtain => Size(
-        math.min(canvasSize.width * 0.78, canvasSize.height * 0.55 * 1.6),
-        0,
-      ),
-      DecorItem.led => Size(
-        math.min(canvasSize.width * 0.46, canvasSize.height * 0.16 * 4),
-        0,
-      ),
-      DecorItem.throne => Size(
-        math.min(canvasSize.height * 0.32 * 0.8, canvasSize.width * 0.3),
-        0,
-      ),
-      DecorItem.goldenPanel => Size(
-        math.min(
-          canvasSize.height * 0.42 * item.imageAspectRatio!,
-          canvasSize.width * 0.25,
-        ),
-        0,
-      ),
-    };
-    final aspect = switch (item) {
-      DecorItem.curtain => 1.6,
-      DecorItem.led => 4.0,
-      DecorItem.throne => 0.8,
-      DecorItem.goldenPanel => item.imageAspectRatio!,
-    };
-    return Size(
-      base.width * placement.scale,
-      base.width / aspect * placement.scale,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final size = _size;
-    return Positioned(
-      left: placement.x * canvasSize.width - size.width / 2,
-      top: placement.y * canvasSize.height - size.height / 2,
-      width: size.width,
-      height: size.height,
-      child: GestureDetector(
-        key: Key('decor-${item.name}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: interactive ? () => controller.select(item) : null,
-        onPanStart: interactive
-            ? (_) => controller.beginInteraction(item)
-            : null,
-        onPanUpdate: interactive
-            ? (details) {
-                final current = controller.placementOf(item);
-                if (current == null) return;
-                final halfX = math.min(0.5, size.width / canvasSize.width / 2);
-                final halfY = math.min(
-                  0.5,
-                  size.height / canvasSize.height / 2,
-                );
-                controller.moveTo(
-                  item,
-                  x: (current.x + details.delta.dx / canvasSize.width).clamp(
-                    halfX,
-                    1 - halfX,
-                  ),
-                  y: (current.y + details.delta.dy / canvasSize.height).clamp(
-                    halfY,
-                    1 - halfY,
-                  ),
-                );
-              }
-            : null,
-        onPanEnd: interactive ? (_) => controller.endInteraction() : null,
-        onPanCancel: interactive ? controller.endInteraction : null,
-        child: DecoratedBox(
-          key: Key('selection-${item.name}'),
-          decoration: BoxDecoration(
-            border: isSelected
-                ? Border.all(color: DekoraApp.gold, width: 2.5)
-                : null,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(isSelected ? 3 : 0),
-            child: _DecorArt(item: item),
+    final size = bounds.size;
+    Widget art = _DecorArt(item: item, tint: placement.tint);
+    if (placement.opacity != 1) {
+      art = Opacity(opacity: placement.opacity, child: art);
+    }
+    return Positioned.fromRect(
+      rect: bounds,
+      child: Semantics(
+        label: interactive ? '${item.label} katmanı' : null,
+        child: GestureDetector(
+          key: Key('decor-${item.name}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: interactive ? () => controller.select(item) : null,
+          onPanStart: interactive
+              ? (_) => controller.beginInteraction(item)
+              : null,
+          onPanUpdate: interactive
+              ? (details) {
+                  final current = controller.placementOf(item);
+                  if (current == null) return;
+                  final halfX = math.min(
+                    0.5,
+                    size.width / canvasSize.width / 2,
+                  );
+                  final halfY = math.min(
+                    0.5,
+                    size.height / canvasSize.height / 2,
+                  );
+                  controller.moveTo(
+                    item,
+                    x: (current.x + details.delta.dx / canvasSize.width).clamp(
+                      halfX,
+                      1 - halfX,
+                    ),
+                    y: (current.y + details.delta.dy / canvasSize.height).clamp(
+                      halfY,
+                      1 - halfY,
+                    ),
+                  );
+                }
+              : null,
+          onPanEnd: interactive ? (_) => controller.endInteraction() : null,
+          onPanCancel: interactive ? controller.endInteraction : null,
+          child: DecoratedBox(
+            key: Key('selection-${item.name}'),
+            decoration: BoxDecoration(
+              border: isSelected
+                  ? Border.all(color: DekoraApp.gold, width: 2.5)
+                  : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(isSelected ? 3 : 0),
+              child: art,
+            ),
           ),
         ),
       ),
@@ -185,14 +343,19 @@ class _PositionedDecor extends StatelessWidget {
 }
 
 class _DecorArt extends StatelessWidget {
-  const _DecorArt({required this.item});
+  const _DecorArt({required this.item, required this.tint});
 
   final DecorItem item;
+  final int? tint;
 
   @override
   Widget build(BuildContext context) {
-    return switch (item) {
-      DecorItem.curtain => CustomPaint(painter: _CurtainPainter()),
+    final color = tint;
+    final art = switch (item) {
+      _ when item.sampleCurtain != null => Image.asset(
+        item.assetPath!,
+        fit: BoxFit.contain,
+      ),
       DecorItem.led => DecoratedBox(
         decoration: BoxDecoration(
           color: const Color(0xFFFFF4C7).withValues(alpha: 0.9),
@@ -227,8 +390,109 @@ class _DecorArt extends StatelessWidget {
         fit: BoxFit.contain,
         semanticLabel: 'Altın kabartmalı pano, şeffaf fotoğraf kesiti',
       ),
+      _ when item.assetPath != null =>
+        Image.asset(item.assetPath!, fit: BoxFit.contain),
+      _ => Image.memory(item.product!.png, fit: BoxFit.contain),
     };
+    if (color == catalogColors['Bordo'] &&
+        item.sampleCurtain?.colorName != 'Bordo' &&
+        (item.sampleCurtain != null || item.product?.category == 'Fon Perde')) {
+      return ColorFiltered(
+        colorFilter: burgundyFabricFilter(item),
+        child: art,
+      );
+    }
+    if (color == null || color == catalogColors[item.sampleCurtain?.colorName]) {
+      return art;
+    }
+    return ColorFiltered(colorFilter: _layerColor(Color(color)), child: art);
   }
+}
+
+ColorFilter burgundyFabricFilter(DecorItem? item) {
+  const tone = Color(burgundyFabricTone);
+  // Siyah kesitin kıvrımları çok dar bir parlaklık aralığındadır.
+  // Bu aralığı bordo orta tonlarına taşı ve alfa kanalını koru.
+  final isBlack = item?.sampleCurtain?.colorName == 'Siyah';
+  final gain = isBlack ? 4.08 : .74;
+  final offset = isBlack ? .43 : .17;
+  List<double> channel(double target) => [
+    .2126 * target * gain,
+    .7152 * target * gain,
+    .0722 * target * gain,
+    0,
+    255 * target * offset,
+  ];
+  return ColorFilter.matrix([
+    ...channel(tone.r),
+    ...channel(tone.g),
+    ...channel(tone.b),
+    0, 0, 0, 1, 0,
+  ]);
+}
+
+ColorFilter _layerColor(Color color) {
+  // Kumaşın ve diğer ürün kesitlerinin ışık farklarını hedef renge taşı.
+  // Alfa kanalı olduğu gibi kaldığından renk yalnız katmanın içine uygulanır.
+  List<double> channel(double target) {
+    final contrast = 0.16 + 0.45 * target;
+    return [
+      0.2126 * contrast,
+      0.7152 * contrast,
+      0.0722 * contrast,
+      0,
+      255 * target - 0.45 * 255 * contrast,
+    ];
+  }
+
+  return ColorFilter.matrix([
+    ...channel(color.r),
+    ...channel(color.g),
+    ...channel(color.b),
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
+}
+
+ColorFilter _photoCurtainColor(RoomCurtain curtain, int tint) {
+  if (tint == catalogColors['Siyah']) return _layerColor(Color(tint));
+  final isBurgundy = tint == catalogColors['Bordo'];
+  final color = isBurgundy ? const Color(burgundyFabricTone) : Color(tint);
+  // YÖNTEM: BİLGİSAYARLI GÖRÜ — Kaynak kumaşın aydınlığını hedef renge
+  // ölçekle. Koyu fotoğrafta bile kıvrımlar okunur. Alfa aynen korunur.
+  final center = isBurgundy ? .69 : .83;
+  final brightest = math.max(color.r, math.max(color.g, color.b));
+  final peak = isBurgundy ? .96 : .98 / brightest;
+  final highlights = math.max(1, curtain.highlight - curtain.midtone);
+  final shadows = math.max(1, curtain.midtone - curtain.shadow);
+  final gain = math.min(
+    .015,
+    math.min(
+      .46 / (highlights + shadows),
+      (peak - center) / highlights,
+    ),
+  );
+  List<double> channel(double target) => [
+    .2126 * target * gain,
+    .7152 * target * gain,
+    .0722 * target * gain,
+    0,
+    255 * target * (center - gain * curtain.midtone),
+  ];
+
+  return ColorFilter.matrix([
+    ...channel(color.r),
+    ...channel(color.g),
+    ...channel(color.b),
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
 }
 
 class _RoomLayer extends StatelessWidget {
@@ -256,42 +520,6 @@ class _RoomPainter extends CustomPainter {
       Paint()
         ..color = const Color(0xFFC2A98C)
         ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _CurtainPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF74243A).withValues(alpha: 0.9);
-    final center = size.width / 2;
-    final path = Path()
-      ..moveTo(0, 0)
-      ..quadraticBezierTo(
-        size.width * 0.2,
-        size.height * 0.52,
-        center,
-        size.height * 0.86,
-      )
-      ..quadraticBezierTo(size.width * 0.8, size.height * 0.52, size.width, 0)
-      ..lineTo(size.width, 0)
-      ..quadraticBezierTo(
-        size.width * 0.78,
-        size.height * 0.7,
-        center,
-        size.height,
-      )
-      ..quadraticBezierTo(size.width * 0.22, size.height * 0.7, 0, 0)
-      ..close();
-    canvas.drawPath(path, paint);
-    canvas.drawCircle(
-      Offset(center, size.height * 0.9),
-      4,
-      Paint()..color = DekoraApp.gold,
     );
   }
 

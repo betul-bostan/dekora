@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../editor/dekora_editor_page.dart';
+import 'delivery_navigation.dart';
 
 class DekoraApp extends StatelessWidget {
-  const DekoraApp({super.key});
+  const DekoraApp({this.deliveryStart = false, super.key});
+  final bool deliveryStart;
 
   static const cream = Color(0xFFF8F1E7);
   static const burgundy = Color(0xFF741F35);
@@ -29,7 +31,7 @@ class DekoraApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      home: const DekoraEditorPage(),
+      home: deliveryStart ? const DeliveryHome() : const DekoraEditorPage(),
     );
   }
 }

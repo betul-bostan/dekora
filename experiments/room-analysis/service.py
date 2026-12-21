@@ -1,0 +1,288 @@
+"""Flutter'ın sonraki adımda çağırabileceği yerel geliştirme HTTP servisi."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any
+from uuid import uuid4
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+import httpx
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, StrictBool
+
+from curtain_analysis import CurtainAnalyzer
+from gemini_room import GeminiEditError, edit_room
+from local_room_preview import PreviewUnavailable, generate_preview
+from room_analyzer import ImagePixelLimitError, InvalidImageError, ROOT, RoomAnalyzer
+from sam_parts import extract_parts
+
+
+SERVICE_OUTPUT_DIR = ROOT / "output" / "service"
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
+
+
+class RoomEditConsent(BaseModel):
+    consent: StrictBool
+
+
+Unit = Annotated[float, Field(ge=0, le=1)]
+
+
+class LocalRoomSelection(BaseModel):
+    selections: list[tuple[Unit, Unit, Unit, Unit]] = Field(min_length=1, max_length=12)
+    boundary: list[tuple[Unit, Unit]] = Field(default_factory=list, max_length=8)
+
+
+class ServiceState:
+    def __init__(self) -> None:
+        self.status = "initializing"
+        self.analyzer: RoomAnalyzer | None = None
+        self.model_error: str | None = None
+        self.curtain: CurtainAnalyzer | None = None
+        # Bu cihazda ağır CPU çıkarımları tek sıra halinde çalışır. Böylece aynı
+        # model örneklerinin eşzamanlı kullanımı ve bellek baskısı sınırlandırılır.
+        self.analysis_lock = asyncio.Lock()
+
+
+state = ServiceState()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    SERVICE_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    state.status = "loading_models"
+    try:
+        state.analyzer = await run_in_threadpool(RoomAnalyzer, "cpu")
+        state.status = "ready"
+    except Exception as error:
+        state.model_error = f"{type(error).__name__}: {error}"
+        state.status = "model_error"
+    if state.analyzer:
+        try:
+            state.curtain = await run_in_threadpool(CurtainAnalyzer)
+        except Exception as error:
+            logging.getLogger(__name__).warning("YOLOE perde modeli hazır değil: %s", error)
+    yield
+    state.status = "stopped"
+
+
+app = FastAPI(title="DEKORA Yerel Oda Analizi", version="0.1.0", lifespan=lifespan)
+app.mount("/outputs", StaticFiles(directory=str(SERVICE_OUTPUT_DIR), check_dir=False), name="outputs")
+
+
+@app.post("/extract-parts")
+async def sam_extract_parts(file: UploadFile = File(...), box: str | None = Form(None)):
+    try:
+        if file.content_type not in ALLOWED_CONTENT_TYPES:
+            raise HTTPException(415, detail="JPEG veya PNG seç.")
+        source = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if len(source) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, detail="Fotoğraf en fazla 20 MiB olabilir.")
+    from io import BytesIO
+    from PIL import Image
+    try:
+        with Image.open(BytesIO(source)) as photo:
+            if photo.format not in {"JPEG", "PNG"}:
+                raise HTTPException(415, detail="JPEG veya PNG seç.")
+            if photo.width * photo.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(413, detail="Fotoğraf en fazla 40 milyon piksel olabilir.")
+    except Image.DecompressionBombError:
+        raise HTTPException(413, detail="Fotoğraf çok büyük.") from None
+    except OSError:
+        raise HTTPException(422, detail="Fotoğraf okunamadı.") from None
+    rectangle = None
+    if box is not None:
+        try:
+            rectangle = json.loads(box)
+            x1, y1, x2, y2 = rectangle
+            if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(422, detail="Kesit alanı geçersiz.") from None
+    try:
+        async with state.analysis_lock:
+            return await run_in_threadpool(
+                extract_parts, source, rectangle,
+                state.analyzer.yolo_model if state.analyzer else None,
+                state.curtain.model if state.curtain else None,
+            )
+    except (OSError, RuntimeError, ValueError):
+        raise HTTPException(503, detail="Yerel SAM kesiti hazırlanamadı. Model önbelleğini ve fotoğrafı kontrol et.") from None
+
+
+@app.exception_handler(InvalidImageError)
+async def invalid_image_handler(_: Request, error: InvalidImageError) -> JSONResponse:
+    status_code = 413 if isinstance(error, ImagePixelLimitError) else 400
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": "invalid_image", "message": str(error)}},
+    )
+
+
+@app.get("/health")
+async def health() -> JSONResponse:
+    ready = state.status == "ready" and state.analyzer is not None
+    body: dict[str, Any] = {
+        "service": "dekora-room-analysis",
+        "status": state.status,
+        "ready": ready,
+        "device": state.analyzer.device if state.analyzer else None,
+        "models": state.analyzer.model_summary if ready else None,
+    }
+    if state.model_error:
+        body["error"] = state.model_error
+    return JSONResponse(status_code=200 if ready else 503, content=body)
+
+
+@app.post("/analyses/{analysis_id}/empty-room")
+async def empty_room(analysis_id: str, body: RoomEditConsent) -> Response:
+    if not body.consent:
+        raise HTTPException(403, detail="Google’a gönderim için onay gerekli.")
+    if not re.fullmatch(r"[a-f0-9]{32}", analysis_id):
+        raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
+    folder = SERVICE_OUTPUT_DIR / analysis_id
+    source = folder / "analysis_input.jpg"
+    if not source.is_file() or not (folder / "result.json").is_file():
+        raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, detail="Mac’te Gemini API anahtarı ayarlanmamış.")
+    try:
+        async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
+            photo, mime = await edit_room(client, source, key)
+    except GeminiEditError as error:
+        raise HTTPException(502, detail=str(error)) from None
+    return Response(photo, media_type=mime, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/analyses/{analysis_id}/empty-room-local")
+async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = None) -> Response:
+    if not re.fullmatch(r"[a-f0-9]{32}", analysis_id):
+        raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
+    folder = SERVICE_OUTPUT_DIR / analysis_id
+    try:
+        result = json.loads((folder / "result.json").read_text())
+        if result.get("status") != "success" or result.get("analysis_id") != analysis_id:
+            raise ValueError
+    except (OSError, ValueError, AttributeError):
+        raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.") from None
+    if body is not None and len(body.boundary) == 1:
+        raise HTTPException(422, detail="Duvar–zemin sınırı için en az iki nokta işaretle.")
+    try:
+        async with state.analysis_lock:
+            image = await run_in_threadpool(
+                generate_preview, folder, body.selections if body else [], body.boundary if body else [],
+                result["detection"]["detections"],
+                auto_labels=None if body else result.get("segmentation", {}).get("semantic_labels_from_config", {}),
+            )
+    except PreviewUnavailable as error:
+        raise HTTPException(422, detail=str(error)) from None
+    except OSError:
+        raise HTTPException(422, detail="Analiz fotoğrafı okunamadı.") from None
+    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/analyze-room")
+async def analyze_room(file: UploadFile = File(...)) -> dict[str, Any]:
+    if state.status != "ready" or state.analyzer is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "models_not_ready", "message": "Analiz modelleri henüz hazır değil."},
+        )
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail={
+                "code": "unsupported_media_type",
+                "message": "Yalnız image/jpeg veya image/png kabul edilir.",
+            },
+        )
+
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    await file.close()
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "empty_file", "message": "Yüklenen dosya boş."},
+        )
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "file_too_large",
+                "message": f"Dosya üst sınırı {MAX_UPLOAD_BYTES} bayttır.",
+            },
+        )
+
+    analysis_id = uuid4().hex
+    output_dir = SERVICE_OUTPUT_DIR / analysis_id
+    # Kullanıcının dosya adı hiçbir zaman disk yolu yapılmaz. Yalnız tanısal
+    # metadata olarak Path.name ile son bileşeni alınır; klasör benzersiz UUID'dir.
+    safe_source_name = Path(file.filename or "upload").name
+    try:
+        async with state.analysis_lock:
+            result = await run_in_threadpool(
+                state.analyzer.analyze_bytes,
+                data,
+                analysis_id,
+                output_dir,
+                max_pixels=MAX_IMAGE_PIXELS,
+                source_name=safe_source_name,
+            )
+    except InvalidImageError:
+        raise
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "code": "analysis_failed",
+                "message": "Gerçek model çıkarımı tamamlanamadı.",
+                "errorType": type(error).__name__,
+            },
+        ) from error
+
+    curtain = {"status": "unavailable"}
+    if state.curtain is not None:
+        try:
+            async with state.analysis_lock:
+                curtain, curtain_outputs = await run_in_threadpool(state.curtain.analyze, output_dir, result)
+            result["outputs"].update(curtain_outputs)
+        except Exception as error:
+            logging.getLogger(__name__).warning("YOLOE perde çıkarımı başarısız: %s", error)
+    result["curtain"] = curtain
+    (output_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+    output_urls = {
+        key: f"/outputs/{analysis_id}/{filename}" for key, filename in result["outputs"].items()
+    }
+    return {
+        "status": "success",
+        "analysisId": result["analysis_id"],
+        "photoHash": result["source_sha256"],
+        "sourceFormat": result["source_format"],
+        "sourceSize": result["source_size_wh"],
+        "analysisSize": result["analysis_size_wh"],
+        "exifOrientation": result["exif_orientation"],
+        "orientationTransform": result["orientation_transform"],
+        "models": result["models"],
+        "segmentation": result["segmentation"],
+        "detection": result["detection"],
+        "curtain": curtain,
+        "timings": result["timings"],
+        "validation": result["automatic_validation"],
+        # Bunlar Mac dosya yolları değil, isteği yapan cihazın servis köküne
+        # ekleyeceği HTTP yollarıdır (ör. http://yerel-ip:8765 + yol).
+        "outputs": output_urls,
+    }

@@ -39,4 +39,18 @@ void main() {
 
     expect(rotation.w, 0);
   });
+
+  test('ilk kamera yönü döndürülmüş anchor uzayında hesaplanır', () {
+    final anchor = vector.Matrix4.rotationY(math.pi / 2)
+      ..setTranslation(vector.Vector3(4, 0, 1));
+    final camera = vector.Matrix4.identity()
+      ..setTranslation(anchor.transformed3(vector.Vector3(2, 1, 2)));
+
+    final rotation = panelRotationFacingCamera(
+      anchorTransform: anchor,
+      cameraPose: camera,
+    );
+
+    expect(rotation.w, closeTo(math.pi / 4, 0.000001));
+  });
 }

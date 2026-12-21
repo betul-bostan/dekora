@@ -1,14 +1,34 @@
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:dekora/app/dekora_app.dart';
 import 'package:dekora/ar_experiment/evimde_gor_page.dart';
 import 'package:dekora/editor/decor_item.dart';
 import 'package:dekora/editor/editor_controller.dart';
 import 'package:dekora/editor/room_preview.dart';
+import 'package:dekora/room_analysis/room_analysis_client.dart';
+import 'package:dekora/room_analysis/room_analysis_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
+  RoomAnalysis roomResult({
+    String analysisId = '123456789012345678901234567890ab',
+    bool hasWallMask = true,
+  }) {
+    final image = File('assets/decor/03_altin_pano_first.png')
+        .readAsBytesSync();
+    return RoomAnalysis(
+      analysisId: analysisId,
+      size: const Size(300, 200),
+      photo: image,
+      wallMask: hasWallMask ? image : null,
+      floorMask: image,
+      detections: const [],
+    );
+  }
+
   Future<void> openEditor(WidgetTester tester, {Size? size}) async {
     if (size != null) {
       await tester.binding.setSurfaceSize(size);
@@ -24,6 +44,130 @@ void main() {
     await tester.tap(product);
     await tester.pump();
   }
+
+  testWidgets('tasarım menüsü mekân fotoğrafı ekranını açar', (tester) async {
+    await openEditor(tester, size: const Size(360, 740));
+    await tester.tap(find.byKey(const Key('designMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mekânını Ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Galeriden Seç'), findsOneWidget);
+    final analyze = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Mekânı Analiz Et'),
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
+    );
+    expect(analyze.onPressed, isNull);
+  });
+
+  testWidgets('eksik maske açıklanır ve orijinal fotoğraf aktarılır', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final analysis = roomResult(hasWallMask: false);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = Navigator.of(tester.element(find.byType(Scaffold)))
+        .push<RoomDesignBackground>(
+          MaterialPageRoute<RoomDesignBackground>(
+            builder: (_) => RoomAnalysisPage(analysis: analysis),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eşyalar'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Bu Mekânla Tasarla'), 180);
+    await tester.tap(find.text('Bu Mekânla Tasarla'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Eşyalar güvenilir biçimde kaldırılamadı'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Orijinal Fotoğrafla Devam Et'));
+    await tester.pumpAndSettle();
+    final background = (await result)!;
+    expect(background.analysis, same(analysis));
+    expect(background.photo, same(analysis.photo));
+  });
+
+  testWidgets('editör oda fotoğrafını değiştirirken dekorları korur', (
+    tester,
+  ) async {
+    await openEditor(tester, size: const Size(360, 740));
+    await tapProduct(tester, 'curtain');
+    await tapProduct(tester, 'led');
+    final controller = tester
+        .widget<RoomPreview>(find.byType(RoomPreview))
+        .controller;
+    final initialPlacements = controller.placements;
+    const background = Key('layer-room-photo');
+
+    for (final analysis in [
+      roomResult(),
+      roomResult(analysisId: '223456789012345678901234567890ab'),
+    ]) {
+      await tester.tap(find.byKey(const Key('designMenu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mekânını Ekle'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Galeriden Seç')))
+          .pop(RoomDesignBackground(analysis, analysis.photo));
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(find.byKey(background));
+      final resize = image.image as ResizeImage;
+      expect((resize.imageProvider as MemoryImage).bytes, same(analysis.photo));
+      expect(image.fit, BoxFit.contain);
+      final preview = tester.widget<RoomPreview>(find.byType(RoomPreview));
+      expect(preview.controller, same(controller));
+      expect(preview.controller.placements, initialPlacements);
+      expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
+      expect(find.byKey(const Key('layer-led')), findsOneWidget);
+    }
+  });
+
+  testWidgets('Yerel önizleme reddedilince orijinal analiz 05’e aktarılır', (
+    tester,
+  ) async {
+    final analysis = roomResult();
+    await http.runWithClient(
+      () async {
+        await tester.binding.setSurfaceSize(const Size(360, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        final result = Navigator.of(tester.element(find.byType(Scaffold)))
+            .push<RoomDesignBackground>(
+              MaterialPageRoute(
+                builder: (_) => RoomAnalysisPage(
+                  analysis: analysis,
+                  serviceBase: Uri.parse('http://test'),
+                ),
+              ),
+            );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Eşyalar'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Bu Mekânla Tasarla'), 180);
+        await tester.tap(find.text('Bu Mekânla Tasarla'));
+        await tester.pumpAndSettle();
+        expect(find.text('Odayı Boşalt'), findsNothing);
+        await tester.tap(find.text('Orijinal Fotoğrafla Devam Et'));
+        await tester.pumpAndSettle();
+        final background = (await result)!;
+        expect(background.analysis, same(analysis));
+        expect(background.photo, same(analysis.photo));
+      },
+      () => MockClient((request) async {
+        expect(
+          request.url.path,
+          '/analyses/${analysis.analysisId}/empty-room-local',
+        );
+        return http.Response('{"detail":"Güvenilir sonuç yok."}', 422);
+      }),
+    );
+  });
 
   testWidgets('ürünler bağımsız eklenir ve kaldırılır', (tester) async {
     await openEditor(tester);
@@ -62,12 +206,19 @@ void main() {
         home: SizedBox(
           width: 360,
           height: 320,
-          child: RoomPreview(controller: controller, exportMode: true),
+          child: RoomPreview(
+            controller: controller,
+            exportMode: true,
+            roomPhoto: roomResult().photo,
+            roomPhotoLabel: generatedRoomPreviewLabel,
+          ),
         ),
       ),
     );
 
     expect(find.byKey(const Key('layer-room')), findsNothing);
+    expect(find.byKey(const Key('layer-room-photo')), findsNothing);
+    expect(find.text(generatedRoomPreviewLabel), findsNothing);
     for (final item in ['curtain', 'led', 'throne']) {
       final selection = tester.widget<DecoratedBox>(
         find.byKey(Key('selection-$item')),
@@ -93,7 +244,7 @@ void main() {
     Navigator.of(navigatorContext).push<void>(
       MaterialPageRoute(
         builder: (_) => EvimdeGorPage(
-          compositionPng: Uint8List(0),
+          compositionPng: roomResult().photo,
           compositionAspectRatio: 1,
         ),
       ),
@@ -117,17 +268,41 @@ void main() {
     tester,
   ) async {
     await openEditor(tester);
-    await tapProduct(tester, 'throne');
-    await tapProduct(tester, 'led');
-    await tapProduct(tester, 'curtain');
+    const curtain = 'sample-curtain-black';
+    Future<void> pickProduct(String product) async {
+      final category = switch (product) {
+        curtain => 'Fon Perde',
+        'led' => 'LED',
+        _ => 'Taht',
+      };
+      final tab = find.widgetWithText(FilledButton, category);
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      await tapProduct(tester, product);
+    }
 
-    final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
-    expect(stack.children.map((child) => child.key).toList(), const [
+    const expectedOrder = [
       Key('layer-room'),
-      Key('layer-curtain'),
+      Key('layer-sample-curtain-black'),
       Key('layer-led'),
       Key('layer-throne'),
-    ]);
+    ];
+    await pickProduct('throne');
+    for (final order in const [
+      ['led', curtain],
+      [curtain, 'led'],
+    ]) {
+      for (final product in order) {
+        await pickProduct(product);
+      }
+      final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
+      expect(stack.children.map((child) => child.key), expectedOrder);
+      for (final product in order) {
+        await pickProduct(product);
+      }
+    }
   });
 
   testWidgets('aynı ürüne tekrar dokunmak kopya üretmeden kaldırır', (

@@ -1,5 +1,11 @@
 # DEKORA AR teknik araştırması
 
+> **Tarihsel deney kaydı — 19 Ekim 2026.** Aşağıdaki aday değerlendirmesi ilk
+> seçim öncesine aittir. Güncel kodda `ar_flutter_plugin_plus 1.1.3` ile ARCore
+> akışı ve editör kompozisyonunun düzlem anchor'ına eklenmesi bulunur; ancak
+> aynalama ve tam Samsung A50 kabulü hâlâ açıktır. Eski sürüm ve cihaz notları
+> araştırma izi olarak korunmuştur.
+
 Tarih: 19 Ekim 2026
 
 ## Cihaz sonucu

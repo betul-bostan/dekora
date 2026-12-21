@@ -1,0 +1,115 @@
+import json
+import tempfile
+import unittest
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import numpy as np
+from PIL import Image, ImageDraw
+
+import service
+from local_room_preview import _make_mask
+
+
+class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.analysis_id = "b" * 32
+        self.folder = self.root / self.analysis_id
+        self.folder.mkdir()
+        y, x = np.mgrid[:180, :240]
+        gray = np.where(y < 102, 178 + x/10, 80 + ((x+3*y) % 30) * 2)
+        source = Image.fromarray(np.stack([gray, gray*.92, gray*.83], axis=-1).astype(np.uint8))
+        draw = ImageDraw.Draw(source)
+        draw.rectangle((38, 72, 195, 128), fill=(31, 95, 142))
+        source.save(self.folder / "analysis_input.jpg", quality=95)
+        for name, top, bottom in [("wall", 0, 101), ("floor", 103, 179)]:
+            mask = Image.new("L", source.size)
+            ImageDraw.Draw(mask).rectangle((0, top, 239, bottom), fill=255)
+            mask.save(self.folder / f"{name}_mask.png")
+        (self.folder / "result.json").write_text(json.dumps({
+            "status": "success", "analysis_id": self.analysis_id,
+            "detection": {"detections": [{"xyxy": [38, 72, 195, 128]}]},
+        }))
+
+    async def request(self, selections=None, boundary=None):
+        payload = {} if selections is None else {
+            "json": {"selections": selections, "boundary": boundary or []},
+        }
+        with patch.object(service, "SERVICE_OUTPUT_DIR", self.root), patch.object(service, "edit_room") as cloud:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=service.app), base_url="http://test",
+            ) as client:
+                response = await client.post(
+                    f"/analyses/{self.analysis_id}/empty-room-local",
+                    **payload,
+                )
+            cloud.assert_not_called()
+            return response
+
+    async def test_automatic_preview_respects_silhouette_and_protected_window(self):
+        y, x = np.mgrid[:180, :240]
+        gray = np.where(y < 102, 178 + x/10, 80 + ((x+3*y) % 30) * 2)
+        rgb = np.stack([gray, gray*.92, gray*.83], axis=-1).astype(np.uint8)
+        sofa = ((x-113)/47)**2 + ((y-100)/23)**2 <= 1
+        window = (x >= 46) & (x <= 70) & (y >= 32) & (y <= 86)
+        rgb[sofa] = (31, 95, 142)
+        rgb[window] = (139, 207, 238)
+        Image.fromarray(rgb).save(self.folder / "analysis_input.jpg", quality=100)
+        labels = np.where(y < 102, 0, 3).astype(np.uint8)
+        labels[sofa] = 23
+        labels[window] = 8
+        Image.fromarray(labels).save(self.folder / "semantic_labels.png")
+        path = self.folder / "result.json"
+        result = json.loads(path.read_text())
+        result["segmentation"] = {"semantic_labels_from_config": {
+            "0": "wall", "3": "floor", "8": "windowpane", "23": "sofa",
+        }}
+        result["detection"]["detections"][0]["class_name"] = "couch"
+        path.write_text(json.dumps(result))
+
+        response = await self.request()
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        with Image.open(BytesIO(response.content)) as output, Image.open(self.folder / "analysis_input.jpg") as photo:
+            self.assertEqual(output.size, photo.size)
+            changed = np.any(np.asarray(output) != np.asarray(photo), axis=-1)
+        self.assertGreater(np.count_nonzero(changed & sofa), np.count_nonzero(sofa) * .65)
+        self.assertFalse(changed[window].any())
+        self.assertFalse(changed[74:88, 175:192].any())
+
+        result["detection"]["detections"].append(result["detection"]["detections"][0])
+        path.write_text(json.dumps(result))
+        overlap = await self.request()
+        self.assertEqual(overlap.status_code, 422)
+        self.assertIn("Üst üste görünen", overlap.json()["detail"])
+
+    async def test_same_photo_different_selections_and_preserved_exterior(self):
+        with Image.open(self.folder / "analysis_input.jpg") as image:
+            photo = np.array(image)
+            size = image.size
+        previews = []
+        for selection in [(.14, .38, .48, .76), (.48, .38, .84, .76)]:
+            response = await self.request([selection], [[.08, .56], [.94, .56]])
+            self.assertEqual(response.status_code, 200, response.text[:300])
+            self.assertEqual(response.headers["content-type"], "image/png")
+            with Image.open(BytesIO(response.content)) as output:
+                self.assertEqual(output.size, size)
+                created = np.array(output)
+            area = np.asarray(_make_mask(size, [selection])) > 0
+            np.testing.assert_array_equal(photo[~area], created[~area])
+            self.assertTrue(np.any(photo[area] != created[area]))
+            previews.append(created)
+        self.assertFalse(np.array_equal(*previews))
+
+    async def test_reports_missing_texture_and_invalid_boundary(self):
+        Image.new("L", (240, 180)).save(self.folder / "floor_mask.png")
+        response = await self.request([(.15, .40, .60, .76)], [[.08, .56], [.94, .56]])
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("kullanılabilir zemin dokusu", response.json()["detail"])
+        invalid = await self.request([(.15, .40, .60, .76)], [[.08, .56]])
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn("en az iki nokta", invalid.json()["detail"])

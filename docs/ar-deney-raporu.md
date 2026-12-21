@@ -1,5 +1,11 @@
 # DEKORA — bağımsız AR teknik deneme raporu
 
+> **Tarihsel deney kaydı — 19 Ekim 2026.** Bu belge bağımsız test küpü
+> deneyini anlatır; güncel `feature/evimde-gor-v1` dalındaki editör
+> kompozisyonu, sonraki görünürlük çalışmaları veya bugünkü kabul durumunu
+> temsil etmez. Yararlı cihaz, sürüm, hata ve yaşam döngüsü bilgileri tarihsel
+> kanıt olarak korunmuştur.
+
 Tarih: 19 Ekim 2026  
 Dal: `experiment/arcore-sm-a505f`
 

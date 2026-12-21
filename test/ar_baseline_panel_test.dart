@@ -29,4 +29,28 @@ void main() {
       expect(node.uri, '/cache/composition_panel.gltf');
     },
   );
+
+  test('08 panosunun iki yüzü de kendi bakış yönünde okunur', () {
+    final gltf = jsonDecode(buildBaselinePanelGltf(1.5, readableBack: true));
+    final uri = gltf['buffers'][0]['uri'] as String;
+    final data = ByteData.sublistView(base64Decode(uri.split(',').last));
+    final uvOffset = gltf['bufferViews'][1]['byteOffset'] as int;
+    final indexOffset = gltf['bufferViews'][2]['byteOffset'] as int;
+    expect(gltf['materials'][0]['doubleSided'], isFalse);
+    expect(gltf['accessors'][0]['count'], 8);
+    expect(
+      List.generate(
+        16,
+        (i) => data.getFloat32(uvOffset + i * 4, Endian.little),
+      ),
+      [0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0],
+    );
+    expect(
+      List.generate(
+        12,
+        (i) => data.getUint16(indexOffset + i * 2, Endian.little),
+      ),
+      [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+    );
+  });
 }

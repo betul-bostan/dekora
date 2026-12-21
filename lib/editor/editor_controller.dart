@@ -4,17 +4,38 @@ import 'decor_item.dart';
 
 @immutable
 class DecorPlacement {
-  const DecorPlacement({required this.x, required this.y, this.scale = 1});
+  const DecorPlacement({
+    required this.x,
+    required this.y,
+    this.scale = 1,
+    this.tint,
+    this.opacity = 1,
+    this.quantity = 1,
+  });
 
   final double x;
   final double y;
   final double scale;
+  final int? tint;
+  final double opacity;
+  final int quantity;
 
-  DecorPlacement copyWith({double? x, double? y, double? scale}) {
+  DecorPlacement copyWith({
+    double? x,
+    double? y,
+    double? scale,
+    int? tint,
+    bool clearTint = false,
+    double? opacity,
+    int? quantity,
+  }) {
     return DecorPlacement(
       x: x ?? this.x,
       y: y ?? this.y,
       scale: scale ?? this.scale,
+      tint: clearTint ? null : tint ?? this.tint,
+      opacity: opacity ?? this.opacity,
+      quantity: quantity ?? this.quantity,
     );
   }
 
@@ -23,11 +44,14 @@ class DecorPlacement {
     return other is DecorPlacement &&
         other.x == x &&
         other.y == y &&
-        other.scale == scale;
+        other.scale == scale &&
+        other.tint == tint &&
+        other.opacity == opacity &&
+        other.quantity == quantity;
   }
 
   @override
-  int get hashCode => Object.hash(x, y, scale);
+  int get hashCode => Object.hash(x, y, scale, tint, opacity, quantity);
 }
 
 class EditorSnapshot {
@@ -74,10 +98,11 @@ class EditorController extends ChangeNotifier {
 
   static DecorPlacement defaultPlacement(DecorItem item) {
     return switch (item) {
-      DecorItem.curtain => const DecorPlacement(x: 0.5, y: 0.3),
+      _ when item.sampleCurtain != null => const DecorPlacement(x: 0.5, y: 0.3),
       DecorItem.led => const DecorPlacement(x: 0.5, y: 0.48),
       DecorItem.throne => const DecorPlacement(x: 0.5, y: 0.77),
       DecorItem.goldenPanel => const DecorPlacement(x: 0.79, y: 0.5),
+      _ => const DecorPlacement(x: 0.5, y: 0.65),
     };
   }
 
@@ -87,14 +112,63 @@ class EditorController extends ChangeNotifier {
       _placements.remove(item);
       if (_selectedItem == item) _selectedItem = null;
     } else {
+      final index = _layerOrder.indexOf(item);
+      if (index == -1) {
+        _layerOrder.add(item);
+      } else {
+        _layerOrder[index] = item;
+      }
       _placements[item] = defaultPlacement(item);
       _selectedItem = item;
     }
     notifyListeners();
   }
 
-  void select(DecorItem item) {
-    if (!_placements.containsKey(item) || _selectedItem == item) return;
+  void personalize(
+    DecorItem item, {
+    required int? tint,
+    required double opacity,
+  }) {
+    final current = _placements[item];
+    if (current == null) return;
+    final next = current.copyWith(
+      tint: tint,
+      clearTint: tint == null,
+      opacity: opacity.clamp(0, 1),
+    );
+    if (next == current) return;
+    _recordUndo();
+    _placements[item] = next;
+    notifyListeners();
+  }
+
+  void setQuantity(DecorItem item, int value) {
+    final current = _placements[item];
+    if (current == null ||
+        value < 1 ||
+        value > 999 ||
+        value == current.quantity) {
+      return;
+    }
+    _recordUndo();
+    _placements[item] = current.copyWith(quantity: value);
+    notifyListeners();
+  }
+
+  void applyProposal(Map<DecorItem, DecorPlacement> proposal) {
+    if (mapEquals(_placements, proposal)) return;
+    _recordUndo();
+    _placements
+      ..clear()
+      ..addAll(proposal);
+    if (!_placements.containsKey(_selectedItem)) _selectedItem = null;
+    notifyListeners();
+  }
+
+  void select(DecorItem? item) {
+    if (_selectedItem == item ||
+        (item != null && !_placements.containsKey(item)))
+      return;
     _selectedItem = item;
     notifyListeners();
   }

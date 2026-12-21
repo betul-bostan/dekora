@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'catalog_product.dart';
 import 'decor_item.dart';
 import 'editor_controller.dart';
 
@@ -12,6 +13,8 @@ class SavedDesign {
     required this.name,
     required Map<DecorItem, DecorPlacement> placements,
     required List<DecorItem> layerOrder,
+    this.event,
+    this.previewPng,
   }) : placements = Map.unmodifiable(placements),
        layerOrder = List.unmodifiable(layerOrder);
 
@@ -19,21 +22,35 @@ class SavedDesign {
   final String name;
   final Map<DecorItem, DecorPlacement> placements;
   final List<DecorItem> layerOrder;
+  final String? event;
+  final Uint8List? previewPng;
+
+  Iterable<DecorItem> get _storedOrder => layerOrder.where(
+    (item) =>
+        (item.product == null && !DecorItem.weddingFlowers.contains(item)) ||
+        placements.containsKey(item),
+  );
 
   Map<String, Object> toJson() => {
     'version': 1,
     'id': id,
     'name': name,
-    'layerOrder': layerOrder.map((item) => item.name).toList(),
+    'event': ?event,
+    if (previewPng case final png?) 'previewPng': base64Encode(png),
+    'layerOrder': _storedOrder.map((item) => item.name).toList(),
     'items': [
-      for (final item in layerOrder)
+      for (final (z, item) in _storedOrder.indexed)
         if (placements[item] case final placement?)
           {
             'decorId': item.name,
             'x': placement.x,
             'y': placement.y,
             'scale': placement.scale,
-            'z': layerOrder.indexOf(item),
+            'z': z,
+            if (item.product case final product?) 'product': product.toJson(),
+            'tint': ?placement.tint,
+            'opacity': placement.opacity,
+            'quantity': placement.quantity,
           },
     ],
   };
@@ -55,11 +72,24 @@ class SavedDesign {
       if (raw is! Map<String, dynamic>) {
         throw const FormatException('Tasarım parçası geçersiz.');
       }
-      final matches = DecorItem.values.where((e) => e.name == raw['decorId']);
-      if (matches.isEmpty) {
+      final matches = {
+        ...DecorItem.values,
+        ...DecorItem.sampleCurtains,
+        ...DecorItem.weddingFlowers,
+      }.where((e) => e.name == raw['decorId']);
+      final DecorItem item;
+      if (matches.isNotEmpty) {
+        item = matches.single;
+      } else if (raw['product'] is Map<String, dynamic>) {
+        item = DecorItem.catalog(
+          CatalogProduct.fromJson(raw['product'] as Map<String, dynamic>),
+        );
+        if (item.name != raw['decorId']) {
+          throw const FormatException('Ürün kimliği eşleşmiyor.');
+        }
+      } else {
         throw const FormatException('Kayıtta tanınmayan dekor var.');
       }
-      final item = matches.single;
       double number(String key, double min, double max) {
         final value = raw[key];
         if (value is! num || !value.isFinite || value < min || value > max) {
@@ -75,37 +105,64 @@ class SavedDesign {
           byLayer.containsKey(z)) {
         throw const FormatException('Kayıtta yinelenen dekor veya katman var.');
       }
+      final tint = raw['tint'];
+      final quantity = raw['quantity'] ?? 1;
+      if (tint != null && (tint is! int || tint < 0 || tint > 0xffffffff) ||
+          quantity is! int ||
+          quantity < 1 ||
+          quantity > 999) {
+        throw const FormatException('Ürün rengi veya adedi geçersiz.');
+      }
       placements[item] = DecorPlacement(
         x: number('x', 0, 1),
         y: number('y', 0, 1),
         scale: number('scale', 0.6, 1.4),
+        tint: tint as int?,
+        opacity: raw.containsKey('opacity') ? number('opacity', 0, 1) : 1,
+        quantity: quantity,
       );
       byLayer[z] = item;
     }
     final orderNames = json['layerOrder'];
+    final known = {
+      for (final item in [...DecorItem.values, ...placements.keys])
+        item.name: item,
+    };
     if (orderNames is! List ||
-        orderNames.length != DecorItem.values.length ||
+        orderNames.length != known.length ||
         orderNames.toSet().length != orderNames.length ||
-        orderNames.any(
-          (name) => !DecorItem.values.any((item) => item.name == name),
-        )) {
+        orderNames.any((name) => !known.containsKey(name))) {
       throw const FormatException('Katman sırası geçersiz.');
     }
-    final order = orderNames
-        .map(
-          (name) => DecorItem.values.singleWhere((item) => item.name == name),
-        )
-        .toList();
+    final order = orderNames.map((name) => known[name]!).toList();
     for (final entry in byLayer.entries) {
       if (entry.key >= order.length || order[entry.key] != entry.value) {
         throw const FormatException('Ürün katmanı kayıt sırasıyla eşleşmiyor.');
       }
+    }
+    final rawPreview = json['previewPng'];
+    final Uint8List? preview;
+    if (rawPreview == null) {
+      preview = null;
+    } else if (rawPreview is String && rawPreview.length <= 5 * 1024 * 1024) {
+      preview = base64Decode(rawPreview);
+      if (preview.length < 8 ||
+          preview[0] != 137 ||
+          preview[1] != 80 ||
+          preview[2] != 78 ||
+          preview[3] != 71) {
+        throw const FormatException('Tasarım görseli geçersiz.');
+      }
+    } else {
+      throw const FormatException('Tasarım görseli geçersiz.');
     }
     return SavedDesign(
       id: json['id'] as String,
       name: json['name'] as String,
       placements: placements,
       layerOrder: order,
+      event: json['event'] is String ? json['event'] as String : null,
+      previewPng: preview,
     );
   }
 }

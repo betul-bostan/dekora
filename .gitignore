@@ -33,6 +33,46 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local credentials, signing material, and personal exports.
+.env
+.env.*
+.envrc
+.aws/
+.netrc
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+key.properties
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*.dekora
+*.dekora.json
+dekora-catalog-*.json
+dekora-request-*.json
+
+# Python environments, model artifacts, and tool caches.
+.venv/
+venv/
+.conda/
+__pycache__/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.gradle/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.tflite
+*.apk
+*.aab
+.codex/
+
 # Symbolication related
 app.*.symbols
 
@@ -46,3 +86,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Private photo-extraction inputs and derived experiment data.
+/experiments/photo-extraction/raw/*
+!/experiments/photo-extraction/raw/.gitkeep
+/experiments/photo-extraction/reference/
+/experiments/photo-extraction/output/
+/experiments/photo-extraction/inputs.local.md
+
+# Private customer room-analysis inputs and generated model results.
+/experiments/room-analysis/raw/*
+!/experiments/room-analysis/raw/.gitkeep
+/experiments/room-analysis/output/*
+!/experiments/room-analysis/output/.gitkeep
+/experiments/room-analysis/inputs.local.md
+/experiments/room-analysis/.venv/
+/experiments/room-analysis/weights/
