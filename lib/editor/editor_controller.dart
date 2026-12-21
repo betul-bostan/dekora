@@ -98,7 +98,16 @@ class EditorController extends ChangeNotifier {
 
   static DecorPlacement defaultPlacement(DecorItem item) {
     return switch (item) {
-      _ when item.sampleCurtain != null => const DecorPlacement(x: 0.5, y: 0.3),
+      _ when item.sampleCurtain != null || item.assetCategory == 'Fon Perde' =>
+        const DecorPlacement(x: 0.5, y: 0.3),
+      _ when item.assetCategory == 'LED' => const DecorPlacement(
+        x: 0.5,
+        y: 0.48,
+      ),
+      _ when item.assetCategory == 'Taht' => const DecorPlacement(
+        x: 0.5,
+        y: 0.77,
+      ),
       DecorItem.led => const DecorPlacement(x: 0.5, y: 0.48),
       DecorItem.throne => const DecorPlacement(x: 0.5, y: 0.77),
       DecorItem.goldenPanel => const DecorPlacement(x: 0.79, y: 0.5),

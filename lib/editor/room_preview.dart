@@ -236,7 +236,11 @@ class RoomPreview extends StatelessWidget {
 
 Rect _decorBounds(DecorItem item, DecorPlacement placement, Rect area) {
   final (widthFraction, heightFraction, aspect) = switch (item) {
-    _ when item.sampleCurtain != null => (.78, .55, item.imageAspectRatio!),
+    _ when item.sampleCurtain != null || item.assetCategory == 'Fon Perde' => (
+      .78,
+      .55,
+      item.imageAspectRatio!,
+    ),
     DecorItem.led => (.46, .16, 4.0),
     DecorItem.throne => (.30, .32, .8),
     DecorItem.goldenPanel => (.25, .42, item.imageAspectRatio!),
@@ -396,7 +400,7 @@ class _DecorArt extends StatelessWidget {
     };
     if (color == catalogColors['Bordo'] &&
         item.sampleCurtain?.colorName != 'Bordo' &&
-        (item.sampleCurtain != null || item.product?.category == 'Fon Perde')) {
+        (item.sampleCurtain != null || item.catalogCategory == 'Fon Perde')) {
       return ColorFiltered(
         colorFilter: burgundyFabricFilter(item),
         child: art,

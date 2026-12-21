@@ -332,7 +332,9 @@ class _DecorColorPageState extends State<DecorColorPage> {
     final item = widget.item;
     final isBurgundyCurtain = _tint == catalogColors['Bordo'] &&
         item?.sampleCurtain?.colorName != 'Bordo' &&
-        (item == null || item.sampleCurtain != null || item.product?.category == 'Fon Perde');
+        (item == null ||
+            item.sampleCurtain != null ||
+            item.catalogCategory == 'Fon Perde');
     final Widget thumbnail;
     if (item == null) {
       thumbnail = Image.memory(

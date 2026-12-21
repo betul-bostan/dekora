@@ -27,7 +27,9 @@ class SavedDesign {
 
   Iterable<DecorItem> get _storedOrder => layerOrder.where(
     (item) =>
-        (item.product == null && !DecorItem.weddingFlowers.contains(item)) ||
+        (item.product == null &&
+            item.assetCategory == null &&
+            !DecorItem.weddingFlowers.contains(item)) ||
         placements.containsKey(item),
   );
 
@@ -76,6 +78,7 @@ class SavedDesign {
         ...DecorItem.values,
         ...DecorItem.sampleCurtains,
         ...DecorItem.weddingFlowers,
+        ...DecorItem.weddingProducts,
       }.where((e) => e.name == raw['decorId']);
       final DecorItem item;
       if (matches.isNotEmpty) {

@@ -72,6 +72,7 @@ flutter:
     - assets/room_photo/sample_living_room.png
     - assets/editor/
     - assets/editor/wedding_flowers/
+    - assets/editor/wedding_products/
     - assets/inspiration/
 
   # To add assets to your application, add an assets section, like this:

@@ -379,11 +379,13 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
           (p.event == _event || _event == null) && p.stock > 0 && p.available,
     );
     final available = [
-      ...DecorItem.sampleCurtains.where(
-        (item) => _event != 'Düğün' || item != DecorItem.curtain,
-      ),
-      ...DecorItem.values.where((item) => item.sampleCurtain == null),
-      if (_event == 'Düğün') ...DecorItem.weddingFlowers,
+      if (_event == 'Düğün') ...[
+        ...DecorItem.weddingProducts,
+        DecorItem.goldenPanel,
+      ] else ...[
+        ...DecorItem.sampleCurtains,
+        ...DecorItem.values.where((item) => item.sampleCurtain == null),
+      ],
       ...products.map(DecorItem.catalog),
     ];
     final category =
@@ -776,7 +778,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _ when item.sampleCurtain != null => 0,
     DecorItem.led => 1,
     DecorItem.throne => 2,
-    _ => switch (item.product?.category) {
+    _ => switch (item.catalogCategory) {
       'Fon Perde' => 0,
       'LED' => 1,
       'Taht' => 2,
@@ -891,7 +893,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _ when DecorItem.weddingFlowers.contains(item) => 'Çiçek',
     DecorItem.led => 'LED',
     DecorItem.throne => 'Taht',
-    _ => item.product?.category ?? 'Diğer',
+    _ => item.catalogCategory ?? 'Diğer',
   };
 
   Widget _categories(double s, String? current) => SizedBox(

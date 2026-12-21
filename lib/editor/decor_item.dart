@@ -84,6 +84,7 @@ class DecorItem {
     this.attribution,
     this.product,
     this.sampleCurtain,
+    this.assetCategory,
   });
 
   factory DecorItem.catalog(CatalogProduct product) => DecorItem(
@@ -112,6 +113,114 @@ class DecorItem {
         imageAspectRatio: aspect,
       ),
   ]);
+  static final weddingProducts = List<DecorItem>.unmodifiable([
+    for (final (file, label, category, aspect) in const [
+      ('krem-saten-fon', 'Krem saten fon perde', 'Fon Perde', 486 / 468),
+      (
+        'capraz-drapeli-beyaz-fon',
+        'Çapraz drapeli beyaz fon perde',
+        'Fon Perde',
+        490 / 472,
+      ),
+      (
+        'sampanya-katli-fon',
+        'Şampanya rengi katlı fon perde',
+        'Fon Perde',
+        495 / 471,
+      ),
+      (
+        'beyaz-dikey-pileli-fon',
+        'Dikey pileli beyaz fon perde',
+        'Fon Perde',
+        486 / 477,
+      ),
+      ('krem-dantelli-fon', 'Krem dantelli fon perde', 'Fon Perde', 490 / 475),
+      (
+        'altin-cerceveli-beyaz-fon',
+        'Altın çerçeveli beyaz fon perde',
+        'Fon Perde',
+        496 / 475,
+      ),
+      ('sutunlu-beyaz-gul', 'Sütun üzerinde beyaz gül', 'Çiçek', 334 / 485),
+      ('kaseli-beyaz-ortanca', 'Kâsede beyaz ortanca', 'Çiçek', 499 / 297),
+      (
+        'yesil-yaprakli-beyaz-kemer',
+        'Yeşil yapraklı beyaz çiçek kemeri',
+        'Çiçek',
+        472 / 479,
+      ),
+      ('beyaz-vazolu-orkide', 'Beyaz vazoda orkide', 'Çiçek', 366 / 494),
+      ('kaseli-beyaz-sakayik', 'Kâsede beyaz şakayık', 'Çiçek', 503 / 304),
+      (
+        'altin-ayakli-kala-hilali',
+        'Altın ayaklı kala hilali',
+        'Çiçek',
+        408 / 491,
+      ),
+      ('inci-balon-kemeri', 'İnci rengi balon kemeri', 'Balon', 527 / 474),
+      (
+        'altin-spiralli-balon-sutunu',
+        'Altın spiralli balon sütunu',
+        'Balon',
+        163 / 483,
+      ),
+      ('inci-balon-buketi', 'İnci rengi balon buketi', 'Balon', 325 / 483),
+      (
+        'sampanya-balon-hilali',
+        'Şampanya rengi balon hilali',
+        'Balon',
+        457 / 474,
+      ),
+      (
+        'ikili-inci-balon-buketi',
+        'İkili inci rengi balon buketi',
+        'Balon',
+        454 / 474,
+      ),
+      (
+        'altin-halkali-inci-balon',
+        'Altın halkada inci rengi balonlar',
+        'Balon',
+        500 / 482,
+      ),
+      ('just-married-led', 'Just Married LED yazısı', 'LED', 485 / 344),
+      ('cift-kalp-led', 'Çift kalp LED', 'LED', 489 / 399),
+      ('altin-isikli-agac', 'Altın ışıklı dekor ağacı', 'LED', 437 / 489),
+      ('ikili-altin-fener', 'İkili altın ışıklı fener', 'LED', 376 / 475),
+      ('altin-isik-perdesi', 'Altın ışık perdesi', 'LED', 457 / 452),
+      ('mutluluga-evet-led', 'Mutluluğa Evet LED yazısı', 'LED', 492 / 306),
+      (
+        'altin-kapitoneli-ikili-taht',
+        'Altın çerçeveli kapitoneli ikili taht',
+        'Taht',
+        504 / 434,
+      ),
+      ('gumus-tekli-taht', 'Gümüş çerçeveli tekli taht', 'Taht', 296 / 485),
+      ('krem-kavisli-koltuk', 'Krem kavisli koltuk', 'Taht', 514 / 245),
+      (
+        'altin-uzanma-koltugu',
+        'Altın çerçeveli uzanma koltuğu',
+        'Taht',
+        500 / 383,
+      ),
+      (
+        'ikili-altin-sandalye',
+        'Altın çerçeveli sandalye çifti',
+        'Taht',
+        449 / 454,
+      ),
+      ('beyaz-istiridye-koltuk', 'Beyaz istiridye koltuk', 'Taht', 510 / 361),
+    ])
+      DecorItem(
+        'wedding-$file',
+        label,
+        Icons.inventory_2_outlined,
+        assetPath: 'assets/editor/wedding_products/$file.png',
+        imageAspectRatio: aspect,
+        assetCategory: category,
+      ),
+  ]);
+
   final String name;
   final String label;
   final IconData icon;
@@ -120,6 +229,9 @@ class DecorItem {
   final DecorAttribution? attribution;
   final CatalogProduct? product;
   final CurtainSample? sampleCurtain;
+  final String? assetCategory;
+
+  String? get catalogCategory => assetCategory ?? product?.category;
 
   int? get unitPrice => sampleCurtain?.price ?? product?.price;
 
