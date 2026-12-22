@@ -102,11 +102,13 @@ class ProfilePage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 26 * s),
-                            child: _roleSelector(s),
-                          ),
-                          SizedBox(height: 39 * s),
+                          if (organizer) ...[
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 26 * s),
+                              child: _roleSelector(s),
+                            ),
+                            SizedBox(height: 39 * s),
+                          ],
                           FutureBuilder(
                             future: profile,
                             builder: (context, snapshot) {
@@ -330,11 +332,13 @@ class ProfilePage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    name is String && name.trim().isNotEmpty
+                    organizer && name is String && name.trim().isNotEmpty
                         ? name
                         : 'Yerel Profil',
                     style: _serif(52 * s),
                   ),
+                  if (!organizer && name is String && name.trim().isNotEmpty)
+                    Text(name, style: _serif(32 * s, color: _ink)),
                   SizedBox(height: 25 * s),
                   Row(
                     children: [

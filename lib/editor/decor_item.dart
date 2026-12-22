@@ -86,6 +86,8 @@ class DecorItem {
     this.sampleCurtain,
     this.assetCategory,
     this.estimatedUnitPrice,
+    this.estimatedWidthCm,
+    this.estimatedHeightCm,
   });
 
   factory DecorItem.catalog(CatalogProduct product) => DecorItem(
@@ -115,13 +117,15 @@ class DecorItem {
       ),
   ]);
   static final kinaProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
+    for (final (file, label, category, aspect, lira, width, height) in const [
       (
         'pileli-bordo-fon',
         'Pileli bordo fon perde',
         'Fon Perde',
         470 / 368,
         2650,
+        300,
+        240,
       ),
       (
         'drapeli-bordo-fon',
@@ -129,6 +133,8 @@ class DecorItem {
         'Fon Perde',
         458 / 371,
         3750,
+        360,
+        270,
       ),
       (
         'altin-islemeli-siyah-fon',
@@ -136,6 +142,8 @@ class DecorItem {
         'Fon Perde',
         469 / 363,
         3400,
+        350,
+        260,
       ),
       (
         'motifli-kirmizi-fon',
@@ -143,6 +151,8 @@ class DecorItem {
         'Fon Perde',
         475 / 378,
         4150,
+        370,
+        270,
       ),
       (
         'bordo-valansli-altin-fon',
@@ -150,6 +160,8 @@ class DecorItem {
         'Fon Perde',
         477 / 380,
         4400,
+        420,
+        290,
       ),
       (
         'zumrut-yesili-fon',
@@ -157,6 +169,8 @@ class DecorItem {
         'Fon Perde',
         465 / 376,
         3200,
+        320,
+        250,
       ),
       (
         'ayakli-kirmizi-gul',
@@ -164,6 +178,8 @@ class DecorItem {
         'Çiçek',
         259 / 487,
         3400,
+        75,
+        172,
       ),
       (
         'yatay-kirmizi-gul',
@@ -171,6 +187,8 @@ class DecorItem {
         'Çiçek',
         468 / 208,
         2200,
+        105,
+        45,
       ),
       (
         'kirmizi-cicek-kemeri',
@@ -178,6 +196,8 @@ class DecorItem {
         'Çiçek',
         462 / 452,
         5650,
+        240,
+        245,
       ),
       (
         'altin-vazolu-gul',
@@ -185,6 +205,8 @@ class DecorItem {
         'Çiçek',
         417 / 440,
         2900,
+        75,
+        97,
       ),
       (
         'bordo-krem-masa-cicegi',
@@ -192,6 +214,8 @@ class DecorItem {
         'Çiçek',
         480 / 180,
         1850,
+        100,
+        40,
       ),
       (
         'hilal-cicek',
@@ -199,14 +223,26 @@ class DecorItem {
         'Çiçek',
         454 / 464,
         4300,
+        155,
+        192,
       ),
-      ('bordo-balon-kemeri', 'Bordo balon kemeri', 'Balon', 477 / 476, 3050),
+      (
+        'bordo-balon-kemeri',
+        'Bordo balon kemeri',
+        'Balon',
+        477 / 476,
+        3050,
+        270,
+        248,
+      ),
       (
         'siyah-altin-balon-sutunu',
         'Siyah ve altın balon sütunu',
         'Balon',
         159 / 482,
         1350,
+        65,
+        210,
       ),
       (
         'bordo-altin-balon-buketi',
@@ -214,6 +250,8 @@ class DecorItem {
         'Balon',
         266 / 487,
         850,
+        65,
+        145,
       ),
       (
         'kirmizi-hilal-balon',
@@ -221,6 +259,8 @@ class DecorItem {
         'Balon',
         436 / 474,
         2550,
+        178,
+        220,
       ),
       (
         'ikili-balon-buketi',
@@ -228,6 +268,8 @@ class DecorItem {
         'Balon',
         341 / 482,
         1250,
+        120,
+        158,
       ),
       (
         'halka-balon',
@@ -235,30 +277,92 @@ class DecorItem {
         'Balon',
         472 / 467,
         2950,
+        222,
+        228,
       ),
-      ('henna-night-led', 'Henna Night LED yazısı', 'LED', 419 / 462, 1450),
-      ('yildizli-hilal-led', 'Yıldızlı hilal LED', 'LED', 425 / 460, 1750),
-      ('isikli-agac', 'Işıklı dekor ağacı', 'LED', 403 / 464, 2200),
-      ('fener-led', 'Fener biçimli LED', 'LED', 237 / 479, 1250),
-      ('isik-perdesi', 'LED ışık perdesi', 'LED', 435 / 430, 1900),
-      ('kina-gecesi-led', 'Kına Gecesi LED yazısı', 'LED', 424 / 453, 1550),
-      ('bordo-ikili-taht', 'Bordo çift sırtlı taht', 'Taht', 447 / 459, 4850),
-      ('kirmizi-tekli-taht', 'Kırmızı tekli taht', 'Taht', 287 / 476, 3300),
+      (
+        'henna-night-led',
+        'Henna Night LED yazısı',
+        'LED',
+        419 / 462,
+        1450,
+        105,
+        78,
+      ),
+      (
+        'yildizli-hilal-led',
+        'Yıldızlı hilal LED',
+        'LED',
+        425 / 460,
+        1750,
+        95,
+        122,
+      ),
+      ('isikli-agac', 'Işıklı dekor ağacı', 'LED', 403 / 464, 2200, 102, 168),
+      ('fener-led', 'Fener biçimli LED', 'LED', 237 / 479, 1250, 60, 108),
+      ('isik-perdesi', 'LED ışık perdesi', 'LED', 435 / 430, 1900, 180, 200),
+      (
+        'kina-gecesi-led',
+        'Kına Gecesi LED yazısı',
+        'LED',
+        424 / 453,
+        1550,
+        115,
+        88,
+      ),
+      (
+        'bordo-ikili-taht',
+        'Bordo çift sırtlı taht',
+        'Taht',
+        447 / 459,
+        4850,
+        185,
+        154,
+      ),
+      (
+        'kirmizi-tekli-taht',
+        'Kırmızı tekli taht',
+        'Taht',
+        287 / 476,
+        3300,
+        85,
+        155,
+      ),
       (
         'krem-kapitoneli-taht',
         'Krem kapitoneli taht koltuğu',
         'Taht',
         479 / 376,
         4450,
+        175,
+        121,
       ),
-      ('bordo-uzanma-koltugu', 'Bordo uzanma koltuğu', 'Taht', 475 / 327, 3700),
-      ('siyah-ikili-taht', 'Siyah çift sırtlı taht', 'Taht', 444 / 454, 4600),
+      (
+        'bordo-uzanma-koltugu',
+        'Bordo uzanma koltuğu',
+        'Taht',
+        475 / 327,
+        3700,
+        170,
+        96,
+      ),
+      (
+        'siyah-ikili-taht',
+        'Siyah çift sırtlı taht',
+        'Taht',
+        444 / 454,
+        4600,
+        185,
+        153,
+      ),
       (
         'zumrut-tekli-taht',
         'Zümrüt yeşili tekli taht',
         'Taht',
         306 / 481,
         3100,
+        80,
+        135,
       ),
     ])
       DecorItem(
@@ -269,18 +373,30 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
   static final weddingProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
-      ('krem-saten-fon', 'Krem saten fon perde', 'Fon Perde', 486 / 468, 2800),
+    for (final (file, label, category, aspect, lira, width, height) in const [
+      (
+        'krem-saten-fon',
+        'Krem saten fon perde',
+        'Fon Perde',
+        486 / 468,
+        2800,
+        300,
+        247,
+      ),
       (
         'capraz-drapeli-beyaz-fon',
         'Çapraz drapeli beyaz fon perde',
         'Fon Perde',
         490 / 472,
         3900,
+        360,
+        260,
       ),
       (
         'sampanya-katli-fon',
@@ -288,6 +404,8 @@ class DecorItem {
         'Fon Perde',
         495 / 471,
         4350,
+        410,
+        285,
       ),
       (
         'beyaz-dikey-pileli-fon',
@@ -295,6 +413,8 @@ class DecorItem {
         'Fon Perde',
         486 / 477,
         2400,
+        280,
+        240,
       ),
       (
         'krem-dantelli-fon',
@@ -302,6 +422,8 @@ class DecorItem {
         'Fon Perde',
         490 / 475,
         3750,
+        335,
+        255,
       ),
       (
         'altin-cerceveli-beyaz-fon',
@@ -309,6 +431,8 @@ class DecorItem {
         'Fon Perde',
         496 / 475,
         3250,
+        365,
+        265,
       ),
       (
         'sutunlu-beyaz-gul',
@@ -316,6 +440,8 @@ class DecorItem {
         'Çiçek',
         334 / 485,
         3000,
+        73,
+        145,
       ),
       (
         'kaseli-beyaz-ortanca',
@@ -323,6 +449,8 @@ class DecorItem {
         'Çiçek',
         499 / 297,
         2100,
+        105,
+        55,
       ),
       (
         'yesil-yaprakli-beyaz-kemer',
@@ -330,14 +458,26 @@ class DecorItem {
         'Çiçek',
         472 / 479,
         5900,
+        250,
+        250,
       ),
-      ('beyaz-vazolu-orkide', 'Beyaz vazoda orkide', 'Çiçek', 366 / 494, 1950),
+      (
+        'beyaz-vazolu-orkide',
+        'Beyaz vazoda orkide',
+        'Çiçek',
+        366 / 494,
+        1950,
+        58,
+        90,
+      ),
       (
         'kaseli-beyaz-sakayik',
         'Kâsede beyaz şakayık',
         'Çiçek',
         503 / 304,
         2250,
+        114,
+        61,
       ),
       (
         'altin-ayakli-kala-hilali',
@@ -345,6 +485,8 @@ class DecorItem {
         'Çiçek',
         408 / 491,
         3900,
+        145,
+        196,
       ),
       (
         'inci-balon-kemeri',
@@ -352,6 +494,8 @@ class DecorItem {
         'Balon',
         527 / 474,
         2950,
+        260,
+        240,
       ),
       (
         'altin-spiralli-balon-sutunu',
@@ -359,6 +503,8 @@ class DecorItem {
         'Balon',
         163 / 483,
         1150,
+        55,
+        200,
       ),
       (
         'inci-balon-buketi',
@@ -366,6 +512,8 @@ class DecorItem {
         'Balon',
         325 / 483,
         1000,
+        70,
+        150,
       ),
       (
         'sampanya-balon-hilali',
@@ -373,6 +521,8 @@ class DecorItem {
         'Balon',
         457 / 474,
         2400,
+        163,
+        213,
       ),
       (
         'ikili-inci-balon-buketi',
@@ -380,6 +530,8 @@ class DecorItem {
         'Balon',
         454 / 474,
         1450,
+        138,
+        150,
       ),
       (
         'altin-halkali-inci-balon',
@@ -387,18 +539,54 @@ class DecorItem {
         'Balon',
         500 / 482,
         2700,
+        215,
+        225,
       ),
-      ('just-married-led', 'Just Married LED yazısı', 'LED', 485 / 344, 1550),
-      ('cift-kalp-led', 'Çift kalp LED', 'LED', 489 / 399, 1800),
-      ('altin-isikli-agac', 'Altın ışıklı dekor ağacı', 'LED', 437 / 489, 2400),
-      ('ikili-altin-fener', 'İkili altın ışıklı fener', 'LED', 376 / 475, 1300),
-      ('altin-isik-perdesi', 'Altın ışık perdesi', 'LED', 457 / 452, 1900),
+      (
+        'just-married-led',
+        'Just Married LED yazısı',
+        'LED',
+        485 / 344,
+        1550,
+        117,
+        82,
+      ),
+      ('cift-kalp-led', 'Çift kalp LED', 'LED', 489 / 399, 1800, 134, 100),
+      (
+        'altin-isikli-agac',
+        'Altın ışıklı dekor ağacı',
+        'LED',
+        437 / 489,
+        2400,
+        120,
+        192,
+      ),
+      (
+        'ikili-altin-fener',
+        'İkili altın ışıklı fener',
+        'LED',
+        376 / 475,
+        1300,
+        75,
+        70,
+      ),
+      (
+        'altin-isik-perdesi',
+        'Altın ışık perdesi',
+        'LED',
+        457 / 452,
+        1900,
+        190,
+        205,
+      ),
       (
         'mutluluga-evet-led',
         'Mutluluğa Evet LED yazısı',
         'LED',
         492 / 306,
         1750,
+        133,
+        93,
       ),
       (
         'altin-kapitoneli-ikili-taht',
@@ -406,6 +594,8 @@ class DecorItem {
         'Taht',
         504 / 434,
         4550,
+        183,
+        122,
       ),
       (
         'gumus-tekli-taht',
@@ -413,14 +603,26 @@ class DecorItem {
         'Taht',
         296 / 485,
         3450,
+        84,
+        152,
       ),
-      ('krem-kavisli-koltuk', 'Krem kavisli koltuk', 'Taht', 514 / 245, 2800),
+      (
+        'krem-kavisli-koltuk',
+        'Krem kavisli koltuk',
+        'Taht',
+        514 / 245,
+        2800,
+        172,
+        85,
+      ),
       (
         'altin-uzanma-koltugu',
         'Altın çerçeveli uzanma koltuğu',
         'Taht',
         500 / 383,
         3800,
+        173,
+        107,
       ),
       (
         'ikili-altin-sandalye',
@@ -428,6 +630,8 @@ class DecorItem {
         'Taht',
         449 / 454,
         3150,
+        128,
+        105,
       ),
       (
         'beyaz-istiridye-koltuk',
@@ -435,6 +639,8 @@ class DecorItem {
         'Taht',
         510 / 361,
         3000,
+        149,
+        88,
       ),
     ])
       DecorItem(
@@ -445,17 +651,21 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
   static final engagementProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
+    for (final (file, label, category, aspect, lira, width, height) in const [
       (
         'krem-duz-pileli-fon',
         'Krem düz pileli fon perde',
         'Fon Perde',
         484 / 476,
         2250,
+        265,
+        230,
       ),
       (
         'tek-yana-drapeli-bej-fon',
@@ -463,6 +673,8 @@ class DecorItem {
         'Fon Perde',
         484 / 477,
         3100,
+        310,
+        249,
       ),
       (
         'fildisi-yumusak-pileli-fon',
@@ -470,6 +682,8 @@ class DecorItem {
         'Fon Perde',
         486 / 475,
         2550,
+        290,
+        242,
       ),
       (
         'adacayi-yesili-fon',
@@ -477,14 +691,26 @@ class DecorItem {
         'Fon Perde',
         480 / 476,
         2850,
+        315,
+        250,
       ),
-      ('saten-bej-fon', 'Saten bej fon perde', 'Fon Perde', 476 / 477, 3050),
+      (
+        'saten-bej-fon',
+        'Saten bej fon perde',
+        'Fon Perde',
+        476 / 477,
+        3050,
+        325,
+        251,
+      ),
       (
         'pudra-fildisi-drapeli-fon',
         'Pudra ve fildişi drapeli fon perde',
         'Fon Perde',
         485 / 477,
         3850,
+        375,
+        267,
       ),
       (
         'altin-ayakli-sarkan-cicek',
@@ -492,6 +718,8 @@ class DecorItem {
         'Çiçek',
         269 / 468,
         2850,
+        68,
+        176,
       ),
       (
         'yatay-krem-cicek',
@@ -499,6 +727,8 @@ class DecorItem {
         'Çiçek',
         550 / 331,
         2300,
+        132,
+        78,
       ),
       (
         'halka-beyaz-cicek',
@@ -506,6 +736,8 @@ class DecorItem {
         'Çiçek',
         487 / 478,
         4050,
+        194,
+        197,
       ),
       (
         'katli-beyaz-cicek',
@@ -513,6 +745,8 @@ class DecorItem {
         'Çiçek',
         327 / 484,
         3350,
+        90,
+        168,
       ),
       (
         'sarkan-cicek-girlandi',
@@ -520,6 +754,8 @@ class DecorItem {
         'Çiçek',
         574 / 320,
         3650,
+        190,
+        91,
       ),
       (
         'ikili-altin-ayakli-cicek',
@@ -527,6 +763,8 @@ class DecorItem {
         'Çiçek',
         408 / 474,
         4450,
+        137,
+        173,
       ),
       (
         'fildisi-cicekli-balon-kemeri',
@@ -534,6 +772,8 @@ class DecorItem {
         'Balon',
         576 / 492,
         3200,
+        285,
+        245,
       ),
       (
         'yesil-krem-balon-sutunu',
@@ -541,6 +781,8 @@ class DecorItem {
         'Balon',
         166 / 488,
         1100,
+        60,
+        205,
       ),
       (
         'tek-tas-yuzuk-balon',
@@ -548,6 +790,8 @@ class DecorItem {
         'Balon',
         266 / 461,
         2000,
+        111,
+        175,
       ),
       (
         'yatay-pampas-balon',
@@ -555,27 +799,73 @@ class DecorItem {
         'Balon',
         615 / 260,
         2150,
+        220,
+        92,
       ),
-      ('fildisi-balon-buketi', 'Fildişi balon buketi', 'Balon', 206 / 495, 750),
+      (
+        'fildisi-balon-buketi',
+        'Fildişi balon buketi',
+        'Balon',
+        206 / 495,
+        750,
+        65,
+        147,
+      ),
       (
         'yesil-balon-halkasi',
         'Yeşil ve krem balon halkası',
         'Balon',
         534 / 497,
         2750,
+        225,
+        228,
       ),
-      ('soz-nisan-led', 'Söz ve Nişan LED yazısı', 'LED', 462 / 382, 1650),
-      ('yuzuk-cifti-led', 'Yüzük çifti LED', 'LED', 479 / 419, 1800),
-      ('ince-kemer-led', 'İnce kemer LED', 'LED', 302 / 500, 1450),
-      ('ikili-led-cubugu', 'İkili ayaklı LED çubuğu', 'LED', 224 / 483, 1100),
-      ('iyi-ki-sen-led', 'İyi ki Sen LED yazısı', 'LED', 493 / 247, 1300),
-      ('ayakli-halka-led', 'Ayaklı halka LED', 'LED', 369 / 485, 1500),
+      (
+        'soz-nisan-led',
+        'Söz ve Nişan LED yazısı',
+        'LED',
+        462 / 382,
+        1650,
+        130,
+        107,
+      ),
+      ('yuzuk-cifti-led', 'Yüzük çifti LED', 'LED', 479 / 419, 1800, 130, 111),
+      ('ince-kemer-led', 'İnce kemer LED', 'LED', 302 / 500, 1450, 107, 197),
+      (
+        'ikili-led-cubugu',
+        'İkili ayaklı LED çubuğu',
+        'LED',
+        224 / 483,
+        1100,
+        80,
+        166,
+      ),
+      (
+        'iyi-ki-sen-led',
+        'İyi ki Sen LED yazısı',
+        'LED',
+        493 / 247,
+        1300,
+        127,
+        64,
+      ),
+      (
+        'ayakli-halka-led',
+        'Ayaklı halka LED',
+        'LED',
+        369 / 485,
+        1500,
+        126,
+        174,
+      ),
       (
         'krem-yuvarlak-ikili-koltuk',
         'Krem yuvarlak ikili koltuk',
         'Taht',
         490 / 314,
         2450,
+        142,
+        89,
       ),
       (
         'bej-kapitoneli-koltuk',
@@ -583,6 +873,8 @@ class DecorItem {
         'Taht',
         489 / 298,
         3300,
+        180,
+        96,
       ),
       (
         'yuvarlak-sirtli-sandalye-cifti',
@@ -590,6 +882,8 @@ class DecorItem {
         'Taht',
         433 / 369,
         2350,
+        132,
+        100,
       ),
       (
         'adacayi-istiridye-koltuk',
@@ -597,14 +891,26 @@ class DecorItem {
         'Taht',
         495 / 334,
         2800,
+        146,
+        87,
       ),
-      ('fildisi-bank-koltuk', 'Fildişi bank koltuk', 'Taht', 503 / 310, 2700),
+      (
+        'fildisi-bank-koltuk',
+        'Fildişi bank koltuk',
+        'Taht',
+        503 / 310,
+        2700,
+        150,
+        83,
+      ),
       (
         'bej-kolcakli-sandalye-cifti',
         'Bej kolçaklı sandalye çifti',
         'Taht',
         489 / 327,
         2250,
+        132,
+        89,
       ),
     ])
       DecorItem(
@@ -615,17 +921,21 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
   static final brideProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
+    for (final (file, label, category, aspect, lira, width, height) in const [
       (
         'beyaz-parlak-saten',
         'Beyaz parlak saten fon perde',
         'Fon Perde',
         487 / 466,
         2700,
+        296,
+        242,
       ),
       (
         'fiyonklu-fildisi-fon',
@@ -633,6 +943,8 @@ class DecorItem {
         'Fon Perde',
         485 / 469,
         3700,
+        330,
+        255,
       ),
       (
         'lila-yanli-fon',
@@ -640,6 +952,8 @@ class DecorItem {
         'Fon Perde',
         514 / 470,
         3250,
+        357,
+        268,
       ),
       (
         'capraz-drapeli-sampanya-fon',
@@ -647,6 +961,8 @@ class DecorItem {
         'Fon Perde',
         493 / 475,
         3550,
+        363,
+        260,
       ),
       (
         'gumus-isiltili-fon',
@@ -654,6 +970,8 @@ class DecorItem {
         'Fon Perde',
         489 / 474,
         4000,
+        330,
+        256,
       ),
       (
         'pudra-pileli-fon',
@@ -661,6 +979,8 @@ class DecorItem {
         'Fon Perde',
         515 / 475,
         2600,
+        304,
+        240,
       ),
       (
         'ayakli-beyaz-cicek',
@@ -668,6 +988,8 @@ class DecorItem {
         'Çiçek',
         301 / 468,
         2850,
+        63,
+        173,
       ),
       (
         'yatay-pudra-krem-cicek',
@@ -675,6 +997,8 @@ class DecorItem {
         'Çiçek',
         619 / 445,
         2450,
+        150,
+        85,
       ),
       (
         'cicekli-hilal',
@@ -682,6 +1006,8 @@ class DecorItem {
         'Çiçek',
         459 / 470,
         4100,
+        166,
+        182,
       ),
       (
         'lila-dalli-cicek',
@@ -689,6 +1015,8 @@ class DecorItem {
         'Çiçek',
         329 / 501,
         3100,
+        92,
+        171,
       ),
       (
         'beyaz-cicek-girlandi',
@@ -696,6 +1024,8 @@ class DecorItem {
         'Çiçek',
         651 / 349,
         3500,
+        183,
+        93,
       ),
       (
         'ikili-ayakli-cicek',
@@ -703,6 +1033,8 @@ class DecorItem {
         'Çiçek',
         381 / 488,
         4350,
+        139,
+        175,
       ),
       (
         'sampanya-balon-kemeri',
@@ -710,6 +1042,8 @@ class DecorItem {
         'Balon',
         539 / 494,
         3100,
+        267,
+        242,
       ),
       (
         'gumus-balon-sutunu',
@@ -717,6 +1051,8 @@ class DecorItem {
         'Balon',
         199 / 508,
         1200,
+        61,
+        176,
       ),
       (
         'tek-tas-balon',
@@ -724,6 +1060,8 @@ class DecorItem {
         'Balon',
         333 / 497,
         2100,
+        120,
+        176,
       ),
       (
         'gumus-fiyonk-balon',
@@ -731,6 +1069,8 @@ class DecorItem {
         'Balon',
         453 / 394,
         1900,
+        190,
+        158,
       ),
       (
         'gumus-bride-balon',
@@ -738,6 +1078,8 @@ class DecorItem {
         'Balon',
         536 / 288,
         2050,
+        213,
+        109,
       ),
       (
         'pudra-balon-halkasi',
@@ -745,19 +1087,63 @@ class DecorItem {
         'Balon',
         484 / 455,
         2600,
+        214,
+        219,
       ),
-      ('bride-to-be-led', 'Bride to Be LED yazısı', 'LED', 496 / 445, 1750),
-      ('team-bride-led', 'Team Bride LED yazısı', 'LED', 513 / 449, 1700),
-      ('tek-tas-led', 'Tek taş yüzük LED', 'LED', 356 / 477, 1550),
-      ('beyaz-fiyonk-led', 'Beyaz fiyonk LED', 'LED', 460 / 422, 1450),
-      ('altin-kemer-led', 'Altın ışıklı LED kemer', 'LED', 354 / 491, 1500),
-      ('future-mrs-led', 'Future Mrs LED yazısı', 'LED', 541 / 380, 1650),
+      (
+        'bride-to-be-led',
+        'Bride to Be LED yazısı',
+        'LED',
+        496 / 445,
+        1750,
+        128,
+        96,
+      ),
+      (
+        'team-bride-led',
+        'Team Bride LED yazısı',
+        'LED',
+        513 / 449,
+        1700,
+        126,
+        92,
+      ),
+      ('tek-tas-led', 'Tek taş yüzük LED', 'LED', 356 / 477, 1550, 83, 113),
+      (
+        'beyaz-fiyonk-led',
+        'Beyaz fiyonk LED',
+        'LED',
+        460 / 422,
+        1450,
+        112,
+        101,
+      ),
+      (
+        'altin-kemer-led',
+        'Altın ışıklı LED kemer',
+        'LED',
+        354 / 491,
+        1500,
+        99,
+        196,
+      ),
+      (
+        'future-mrs-led',
+        'Future Mrs LED yazısı',
+        'LED',
+        541 / 380,
+        1650,
+        131,
+        91,
+      ),
       (
         'beyaz-istiridye-ikili',
         'Beyaz istiridye ikili koltuk',
         'Taht',
         440 / 353,
         2800,
+        148,
+        89,
       ),
       (
         'krem-kavisli-ikili',
@@ -765,6 +1151,8 @@ class DecorItem {
         'Taht',
         560 / 282,
         2600,
+        152,
+        85,
       ),
       (
         'krem-yuksek-sirtli-tekli',
@@ -772,14 +1160,26 @@ class DecorItem {
         'Taht',
         331 / 452,
         2200,
+        73,
+        123,
       ),
-      ('lila-tekli-koltuk', 'Lila tekli koltuk', 'Taht', 390 / 415, 1950),
+      (
+        'lila-tekli-koltuk',
+        'Lila tekli koltuk',
+        'Taht',
+        390 / 415,
+        1950,
+        80,
+        87,
+      ),
       (
         'altin-ayakli-krem-bank',
         'Altın ayaklı krem bank',
         'Taht',
         568 / 277,
         1850,
+        147,
+        76,
       ),
       (
         'oval-sirtli-sandalye-cifti',
@@ -787,6 +1187,8 @@ class DecorItem {
         'Taht',
         440 / 445,
         2150,
+        131,
+        100,
       ),
     ])
       DecorItem(
@@ -797,18 +1199,30 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
   static final birthdayProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
-      ('gokkusagi-fon', 'Gökkuşağı fon perde', 'Fon Perde', 484 / 463, 3200),
+    for (final (file, label, category, aspect, lira, width, height) in const [
+      (
+        'gokkusagi-fon',
+        'Gökkuşağı fon perde',
+        'Fon Perde',
+        484 / 463,
+        3200,
+        350,
+        248,
+      ),
       (
         'siyah-altin-payetli-fon',
         'Siyah ve altın payetli fon',
         'Fon Perde',
         484 / 465,
         4250,
+        380,
+        270,
       ),
       (
         'lila-drapeli-beyaz-fon',
@@ -816,6 +1230,8 @@ class DecorItem {
         'Fon Perde',
         488 / 464,
         3350,
+        355,
+        260,
       ),
       (
         'mint-sari-fon',
@@ -823,15 +1239,35 @@ class DecorItem {
         'Fon Perde',
         483 / 465,
         2500,
+        310,
+        245,
       ),
-      ('mavi-gumus-fon', 'Mavi ve gümüş fon', 'Fon Perde', 488 / 467, 3950),
-      ('mercan-krem-fon', 'Mercan ve krem fon', 'Fon Perde', 488 / 464, 2850),
+      (
+        'mavi-gumus-fon',
+        'Mavi ve gümüş fon',
+        'Fon Perde',
+        488 / 467,
+        3950,
+        370,
+        264,
+      ),
+      (
+        'mercan-krem-fon',
+        'Mercan ve krem fon',
+        'Fon Perde',
+        488 / 464,
+        2850,
+        328,
+        250,
+      ),
       (
         'gokkusagi-cicek-sutunu',
         'Gökkuşağı çiçek sütunu',
         'Çiçek',
         226 / 501,
         2600,
+        65,
+        174,
       ),
       (
         'altin-ayakli-krem-cicek',
@@ -839,22 +1275,44 @@ class DecorItem {
         'Çiçek',
         324 / 490,
         2850,
+        72,
+        159,
       ),
-      ('lila-cicek-kemeri', 'Lila çiçek kemeri', 'Çiçek', 471 / 491, 5200),
+      (
+        'lila-cicek-kemeri',
+        'Lila çiçek kemeri',
+        'Çiçek',
+        471 / 491,
+        5200,
+        237,
+        243,
+      ),
       (
         'aycicegi-aranjmani',
         'Dikey ayçiçeği aranjmanı',
         'Çiçek',
         431 / 493,
         2250,
+        108,
+        150,
       ),
-      ('mavi-beyaz-ortanca', 'Mavi ve beyaz ortanca', 'Çiçek', 311 / 501, 2400),
+      (
+        'mavi-beyaz-ortanca',
+        'Mavi ve beyaz ortanca',
+        'Çiçek',
+        311 / 501,
+        2400,
+        95,
+        168,
+      ),
       (
         'mercan-cicek-girlandi',
         'Mercan tonlu çiçek girlandı',
         'Çiçek',
         613 / 270,
         3350,
+        191,
+        87,
       ),
       (
         'pastel-balon-kemeri',
@@ -862,6 +1320,8 @@ class DecorItem {
         'Balon',
         551 / 420,
         2850,
+        276,
+        238,
       ),
       (
         'siyah-altin-balon-sutunu',
@@ -869,6 +1329,8 @@ class DecorItem {
         'Balon',
         188 / 459,
         1300,
+        62,
+        205,
       ),
       (
         'lila-yildiz-balon',
@@ -876,14 +1338,26 @@ class DecorItem {
         'Balon',
         418 / 471,
         2050,
+        147,
+        170,
       ),
-      ('gunes-balon', 'Güneş ve papatya balonları', 'Balon', 502 / 423, 1800),
+      (
+        'gunes-balon',
+        'Güneş ve papatya balonları',
+        'Balon',
+        502 / 423,
+        1800,
+        159,
+        131,
+      ),
       (
         'mavi-yildiz-buketi',
         'Mavi yıldızlı balon buketi',
         'Balon',
         288 / 517,
         1100,
+        74,
+        151,
       ),
       (
         'seftali-balon-halkasi',
@@ -891,6 +1365,8 @@ class DecorItem {
         'Balon',
         488 / 481,
         2700,
+        224,
+        229,
       ),
       (
         'happy-birthday-led',
@@ -898,18 +1374,46 @@ class DecorItem {
         'LED',
         497 / 383,
         1600,
+        137,
+        98,
       ),
-      ('iyi-ki-dogdun-led', 'İyi ki Doğdun LED yazısı', 'LED', 512 / 396, 1650),
-      ('renkli-pasta-led', 'Renkli pasta LED', 'LED', 435 / 436, 2250),
-      ('konfeti-led', 'Konfeti LED', 'LED', 426 / 423, 1550),
-      ('uc-yildiz-led', 'Üç yıldız LED', 'LED', 498 / 433, 1700),
-      ('make-a-wish-led', 'Make a Wish LED yazısı', 'LED', 470 / 387, 1450),
+      (
+        'iyi-ki-dogdun-led',
+        'İyi ki Doğdun LED yazısı',
+        'LED',
+        512 / 396,
+        1650,
+        137,
+        91,
+      ),
+      (
+        'renkli-pasta-led',
+        'Renkli pasta LED',
+        'LED',
+        435 / 436,
+        2250,
+        108,
+        122,
+      ),
+      ('konfeti-led', 'Konfeti LED', 'LED', 426 / 423, 1550, 106, 110),
+      ('uc-yildiz-led', 'Üç yıldız LED', 'LED', 498 / 433, 1700, 128, 115),
+      (
+        'make-a-wish-led',
+        'Make a Wish LED yazısı',
+        'LED',
+        470 / 387,
+        1450,
+        115,
+        91,
+      ),
       (
         'lila-istiridye-ikili',
         'Lila istiridye ikili koltuk',
         'Taht',
         491 / 358,
         2800,
+        147,
+        91,
       ),
       (
         'siyah-kapitoneli-tekli',
@@ -917,6 +1421,8 @@ class DecorItem {
         'Taht',
         390 / 435,
         2550,
+        84,
+        107,
       ),
       (
         'mint-kavisli-ikili',
@@ -924,6 +1430,8 @@ class DecorItem {
         'Taht',
         579 / 360,
         2750,
+        174,
+        87,
       ),
       (
         'sari-cicek-tekli',
@@ -931,6 +1439,8 @@ class DecorItem {
         'Taht',
         433 / 450,
         1900,
+        77,
+        88,
       ),
       (
         'mavi-pileli-tekli',
@@ -938,8 +1448,18 @@ class DecorItem {
         'Taht',
         456 / 431,
         2100,
+        80,
+        99,
       ),
-      ('mercan-ikili', 'Mercan rengi ikili koltuk', 'Taht', 617 / 410, 3000),
+      (
+        'mercan-ikili',
+        'Mercan rengi ikili koltuk',
+        'Taht',
+        617 / 410,
+        3000,
+        179,
+        87,
+      ),
     ])
       DecorItem(
         'birthday-$file',
@@ -949,17 +1469,21 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
   static final genderRevealProducts = List<DecorItem>.unmodifiable([
-    for (final (file, label, category, aspect, lira) in const [
+    for (final (file, label, category, aspect, lira, width, height) in const [
       (
         'pembe-mavi-pileli-fon',
         'Pembe ve mavi pileli fon',
         'Fon Perde',
         452 / 446,
         2800,
+        330,
+        247,
       ),
       (
         'pastel-yanli-krem-fon',
@@ -967,6 +1491,8 @@ class DecorItem {
         'Fon Perde',
         479 / 444,
         3250,
+        355,
+        258,
       ),
       (
         'beyaz-salkimli-bej-fon',
@@ -974,6 +1500,8 @@ class DecorItem {
         'Fon Perde',
         466 / 440,
         3450,
+        332,
+        253,
       ),
       (
         'lila-mint-pileli-fon',
@@ -981,6 +1509,8 @@ class DecorItem {
         'Fon Perde',
         478 / 434,
         2550,
+        303,
+        244,
       ),
       (
         'cift-fiyonklu-krem-fon',
@@ -988,6 +1518,8 @@ class DecorItem {
         'Fon Perde',
         478 / 442,
         3650,
+        372,
+        262,
       ),
       (
         'seftali-mavi-drapeli-fon',
@@ -995,6 +1527,8 @@ class DecorItem {
         'Fon Perde',
         500 / 439,
         3850,
+        382,
+        269,
       ),
       (
         'altin-ayakli-pastel-cicek',
@@ -1002,6 +1536,8 @@ class DecorItem {
         'Çiçek',
         320 / 479,
         2800,
+        70,
+        167,
       ),
       (
         'mavi-dalli-beyaz-cicek',
@@ -1009,6 +1545,8 @@ class DecorItem {
         'Çiçek',
         522 / 421,
         2650,
+        142,
+        100,
       ),
       (
         'pastel-cicek-kemeri',
@@ -1016,6 +1554,8 @@ class DecorItem {
         'Çiçek',
         479 / 470,
         5450,
+        239,
+        245,
       ),
       (
         'pampas-krem-cicek',
@@ -1023,6 +1563,8 @@ class DecorItem {
         'Çiçek',
         462 / 483,
         2500,
+        100,
+        156,
       ),
       (
         'sarkitli-pastel-girland',
@@ -1030,6 +1572,8 @@ class DecorItem {
         'Çiçek',
         607 / 223,
         3350,
+        189,
+        83,
       ),
       (
         'ikili-ayakli-pastel-cicek',
@@ -1037,6 +1581,8 @@ class DecorItem {
         'Çiçek',
         421 / 485,
         4200,
+        145,
+        172,
       ),
       (
         'pembe-mavi-balon-kemeri',
@@ -1044,6 +1590,8 @@ class DecorItem {
         'Balon',
         530 / 467,
         2850,
+        272,
+        242,
       ),
       (
         'ayicikli-balon-sutunu',
@@ -1051,6 +1599,8 @@ class DecorItem {
         'Balon',
         215 / 481,
         1550,
+        74,
+        184,
       ),
       (
         'soru-isaretli-siyah-balon',
@@ -1058,6 +1608,8 @@ class DecorItem {
         'Balon',
         327 / 474,
         1050,
+        133,
+        167,
       ),
       (
         'bulutlu-balon-hilali',
@@ -1065,6 +1617,8 @@ class DecorItem {
         'Balon',
         428 / 484,
         2200,
+        158,
+        214,
       ),
       (
         'kalpli-ikili-balon-buketi',
@@ -1072,6 +1626,8 @@ class DecorItem {
         'Balon',
         427 / 480,
         1400,
+        144,
+        158,
       ),
       (
         'pastel-balon-halkasi',
@@ -1079,25 +1635,47 @@ class DecorItem {
         'Balon',
         494 / 475,
         2600,
+        222,
+        222,
       ),
-      ('boy-or-girl-led', 'Boy or Girl LED yazısı', 'LED', 434 / 470, 1850),
-      ('hello-baby-led', 'Hello Baby LED yazısı', 'LED', 490 / 436, 1500),
-      ('ayicik-led', 'Ayıcık biçimli LED', 'LED', 389 / 467, 1750),
-      ('mavi-bulut-led', 'Mavi bulut LED', 'LED', 477 / 336, 1350),
+      (
+        'boy-or-girl-led',
+        'Boy or Girl LED yazısı',
+        'LED',
+        434 / 470,
+        1850,
+        109,
+        127,
+      ),
+      (
+        'hello-baby-led',
+        'Hello Baby LED yazısı',
+        'LED',
+        490 / 436,
+        1500,
+        120,
+        112,
+      ),
+      ('ayicik-led', 'Ayıcık biçimli LED', 'LED', 389 / 467, 1750, 99, 126),
+      ('mavi-bulut-led', 'Mavi bulut LED', 'LED', 477 / 336, 1350, 114, 81),
       (
         'ikili-soru-isareti-led',
         'Pembe ve mavi soru işareti LED',
         'LED',
         411 / 359,
         1450,
+        117,
+        96,
       ),
-      ('oh-baby-led', 'Oh Baby LED yazısı', 'LED', 481 / 439, 1550),
+      ('oh-baby-led', 'Oh Baby LED yazısı', 'LED', 481 / 439, 1550, 115, 97),
       (
         'pembe-istiridye-ikili',
         'Pembe istiridye ikili koltuk',
         'Taht',
         483 / 340,
         2750,
+        146,
+        89,
       ),
       (
         'mavi-kavisli-ikili',
@@ -1105,6 +1683,8 @@ class DecorItem {
         'Taht',
         497 / 312,
         2600,
+        154,
+        85,
       ),
       (
         'bej-yuvarlak-ikili',
@@ -1112,6 +1692,8 @@ class DecorItem {
         'Taht',
         500 / 296,
         2550,
+        155,
+        85,
       ),
       (
         'pembe-mavi-sandalye-cifti',
@@ -1119,9 +1701,19 @@ class DecorItem {
         'Taht',
         455 / 338,
         2350,
+        127,
+        83,
       ),
-      ('krem-bank', 'Krem döşemeli bank', 'Taht', 519 / 239, 1700),
-      ('mint-tekli', 'Mint yeşili tekli koltuk', 'Taht', 372 / 365, 1950),
+      ('krem-bank', 'Krem döşemeli bank', 'Taht', 519 / 239, 1700, 147, 70),
+      (
+        'mint-tekli',
+        'Mint yeşili tekli koltuk',
+        'Taht',
+        372 / 365,
+        1950,
+        81,
+        83,
+      ),
     ])
       DecorItem(
         'gender-reveal-$file',
@@ -1131,6 +1723,8 @@ class DecorItem {
         imageAspectRatio: aspect,
         assetCategory: category,
         estimatedUnitPrice: lira * 100,
+        estimatedWidthCm: width.toDouble(),
+        estimatedHeightCm: height.toDouble(),
       ),
   ]);
 
@@ -1144,6 +1738,13 @@ class DecorItem {
   final CurtainSample? sampleCurtain;
   final String? assetCategory;
   final int? estimatedUnitPrice;
+  final double? estimatedWidthCm;
+  final double? estimatedHeightCm;
+
+  double? get widthCm => product?.width ?? estimatedWidthCm;
+  double? get heightCm => product?.height ?? estimatedHeightCm;
+  bool get hasEstimatedDimensions =>
+      estimatedWidthCm != null || estimatedHeightCm != null;
 
   bool get hasEstimatedPrice => estimatedUnitPrice != null;
 

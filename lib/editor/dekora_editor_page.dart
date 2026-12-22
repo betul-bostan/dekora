@@ -980,6 +980,12 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
           builder: (context, update) {
             final placement = _controller.placementOf(item);
             if (placement == null) return const SizedBox.shrink();
+            String measure(double? cm) => cm == null
+                ? 'bilinmiyor'
+                : '${cm.toStringAsFixed(cm % 1 == 0 ? 0 : 1)} cm';
+            final measureTitle = item.hasEstimatedDimensions
+                ? 'Tahmini ürün ölçüsü'
+                : 'Katalog ölçüsü';
             return Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               child: Column(
@@ -989,6 +995,11 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                     '${item.label} · Boyut',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  if (item.widthCm != null || item.heightCm != null)
+                    Text(
+                      '$measureTitle\nGenişlik ${measure(item.widthCm)}  ·  Yükseklik ${measure(item.heightCm)}',
+                      textAlign: TextAlign.center,
+                    ),
                   Slider(
                     key: const Key('scaleSlider'),
                     value: placement.scale,
@@ -1002,7 +1013,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                     onChangeEnd: (_) => _controller.endInteraction(),
                   ),
                   const Text(
-                    'Boyut görsel ölçektir; gerçek santimetre ölçüsü değildir.',
+                    'Kaydırıcı, dekorun sahnedeki görsel ölçeğini ayarlar.',
                   ),
                 ],
               ),

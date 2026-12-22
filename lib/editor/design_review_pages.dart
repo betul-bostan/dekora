@@ -586,8 +586,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
   double _combinedWidth(Map<DecorItem, DecorPlacement> items) =>
       items.entries.fold(
         0,
-        (sum, item) =>
-            sum + (item.key.product?.width ?? 0) * item.value.quantity,
+        (sum, item) => sum + (item.key.widthCm ?? 0) * item.value.quantity,
       );
 
   @override
@@ -604,14 +603,17 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     final height = _measure(_height.text);
     final total = knownTotal(items);
     final hasEstimates = items.keys.any((item) => item.hasEstimatedPrice);
+    final hasEstimatedDimensions = items.keys.any(
+      (item) => item.hasEstimatedDimensions,
+    );
     final knownWidth = _combinedWidth(items);
     final knownTooHigh =
         height != null &&
-        items.keys.any((item) => (item.product?.height ?? 0) > height);
+        items.keys.any((item) => (item.heightCm ?? 0) > height);
     final missingMeasures = [
       for (final item in items.keys)
-        if (item.product?.width == null || item.product?.height == null)
-          "${item.label} için ${[if (item.product?.width == null) 'genişlik', if (item.product?.height == null) 'yükseklik'].join(' ve ')} kaydı eksik.",
+        if (item.widthCm == null || item.heightCm == null)
+          "${item.label} için ${[if (item.widthCm == null) 'genişlik', if (item.heightCm == null) 'yükseklik'].join(' ve ')} kaydı eksik.",
     ];
     final incomplete =
         width == null || height == null || missingMeasures.isNotEmpty;
@@ -619,7 +621,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     final changed = <String>[];
     if (height != null) {
       for (final item in items.keys.where(
-        (item) => (item.product?.height ?? 0) > height,
+        (item) => (item.heightCm ?? 0) > height,
       )) {
         proposal.remove(item);
         changed.add(item.label);
@@ -629,7 +631,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
         (budget != null && knownTotal(proposal) > budget)) {
       final economical = budget != null && knownTotal(proposal) > budget;
       num contribution(DecorItem item) =>
-          economical ? item.unitPrice ?? 0 : item.product?.width ?? 0;
+          economical ? item.unitPrice ?? 0 : item.widthCm ?? 0;
       final candidates =
           proposal.keys.where((item) => contribution(item) > 0).toList()
             ..sort((a, b) => contribution(b).compareTo(contribution(a)));
@@ -651,11 +653,17 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
         hasEstimates
             ? 'Tahmini toplam bütçeyi aşıyor.'
             : 'Bilinen fiyatlar bütçeyi aşıyor.',
-      if (tooWide) 'Dekor genişliği ${_meters(knownWidth)} m, alanı aşıyor.',
-      if (knownTooHigh) 'Dekor yüksekliği alanı aşıyor.',
+      if (tooWide)
+        '${hasEstimatedDimensions ? 'Yaklaşık toplam' : 'Toplam'} genişlik ${_meters(knownWidth)} m, alanı aşıyor.',
+      if (knownTooHigh)
+        hasEstimatedDimensions
+            ? 'Yaklaşık dekor yüksekliği alanı aşıyor.'
+            : 'Dekor yüksekliği alanı aşıyor.',
       if (!tooWide && !knownTooHigh)
         incomplete
             ? 'Alan uyumu kontrol edilemedi.'
+            : hasEstimatedDimensions
+            ? 'Tahmini ürün ölçüleri girilen alana yaklaşık uyuyor.'
             : 'Kayıtlı ölçüler girilen alana uyuyor.',
       ...missingMeasures,
       if (hasUnknownPrice(items)) 'Bazı ürünlerin fiyatı bilinmiyor.',
@@ -663,7 +671,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     final proposalWidth = _combinedWidth(proposal);
     final completeProposalWidth =
         proposalWidth > 0 &&
-        proposal.keys.every((item) => item.product?.width != null);
+        proposal.keys.every((item) => item.widthCm != null);
     final canApply = changed.isNotEmpty;
     final title = canApply
         ? completeProposalWidth && tooWide
@@ -766,7 +774,9 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
                               SizedBox(width: 12 * s),
                               Flexible(
                                 child: Text(
-                                  'Öneri, kayıtlı ölçü ve fiyatlara göre hazırlanır.',
+                                  hasEstimatedDimensions
+                                      ? 'Alan önerisi tahmini ölçülere dayanır. Yerleşim için mekânı ölçün.'
+                                      : 'Öneri, kayıtlı ölçü ve fiyatlara göre hazırlanır.',
                                   style: TextStyle(
                                     color: _ink,
                                     fontSize: 25 * s,

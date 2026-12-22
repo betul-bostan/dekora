@@ -12,6 +12,7 @@ import 'customer_bottom_menu.dart';
 import 'delivery_layout.dart';
 import 'delivery_store.dart';
 import 'event_selection_page.dart';
+import 'help_content.dart';
 import 'inspiration_page.dart';
 import 'organizer_cutouts.dart';
 import 'profile_page.dart';
@@ -342,48 +343,49 @@ class _DeliveryHomeState extends State<DeliveryHome> {
     onNavigate: (index) => _selectTab(organizer, index),
     actions: [
       ProfileMenuAction(
-        title: 'Rol değiştir',
+        title: organizer ? 'Rol değiştir' : 'Rol Değiştir',
         subtitle: 'Müşteri veya Organizatör olarak devam et',
         icon: Icons.swap_horiz,
         onTap: () => _chooseRole(null),
       ),
-      ProfileMenuAction(
-        title: 'Kaynaklar ve Lisanslar',
-        subtitle: 'Görseller, izinler ve lisans bilgileri',
-        icon: Icons.workspace_premium_outlined,
-        onTap: () => _info('Kaynaklar ve Lisanslar', [
-          'Altın pano deney kesiti: Kasyap, Wikimedia Commons, CC BY-SA 4.0.',
-          'commons.wikimedia.org/wiki/File:Wedding_Stage.jpg',
-          'creativecommons.org/licenses/by-sa/4.0/',
-          'SAM ViT-B: Apache 2.0. SegFormer ADE20K: NVIDIA checkpoint koşulları.',
-          'YOLO11 ve Ultralytics: AGPL-3.0 veya Enterprise lisansı. Ticari dağıtım öncesi lisansı doğrula.',
-          'İçe aktarılan fotoğraf ve ürünlerin hakları kendi kaynaklarına tabidir.',
-        ]),
-      ),
+      if (organizer)
+        ProfileMenuAction(
+          title: 'Kaynaklar ve Lisanslar',
+          subtitle: 'Görseller, izinler ve lisans bilgileri',
+          icon: Icons.workspace_premium_outlined,
+          onTap: () => _info('Kaynaklar ve Lisanslar', [
+            'Altın pano deney kesiti: Kasyap, Wikimedia Commons, CC BY-SA 4.0.',
+            'commons.wikimedia.org/wiki/File:Wedding_Stage.jpg',
+            'creativecommons.org/licenses/by-sa/4.0/',
+            'SAM ViT-B: Apache 2.0. SegFormer ADE20K: NVIDIA checkpoint koşulları.',
+            'YOLO11 ve Ultralytics: AGPL-3.0 veya Enterprise lisansı. Ticari dağıtım öncesi lisansı doğrula.',
+            'İçe aktarılan fotoğraf ve ürünlerin hakları kendi kaynaklarına tabidir.',
+          ]),
+        ),
       ProfileMenuAction(
         title: 'Yardım ve Kullanım',
         subtitle: 'Uygulama rehberi ve sık sorulan sorular',
         icon: Icons.help_outline,
-        onTap: () => _info('Yardım ve Kullanım', [
-          'Müşteri: Etkinlik seç, mekân fotoğrafını analiz et ve tasarımı kaydet.',
-          'Organizatör: Kesitleri onayla, ürün ölçülerini ve fiyatını gir, katalog paketini paylaş.',
-          'Paketler yerel aktarılır. Yerel profil çevrimiçi hesap değildir.',
-        ]),
+        onTap: _openHelp,
       ),
     ],
     additionalActions: [
-      if (!organizer)
+      if (organizer)
         ProfileMenuAction(
-          title: 'Katalog Paketi İçe Aktar',
-          icon: Icons.file_open_outlined,
-          onTap: _busy ? null : () => _import('catalog'),
+          title: 'İlhamlar ve Favoriler',
+          icon: Icons.favorite_outline,
+          onTap: _openInspiration,
         ),
-      ProfileMenuAction(
-        title: 'İlhamlar ve Favoriler',
-        icon: Icons.favorite_outline,
-        onTap: _openInspiration,
-      ),
     ],
+  );
+
+  void _openHelp() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => const DeliveryPage(
+        title: 'Yardım ve Kullanım',
+        children: usageGuideSections,
+      ),
+    ),
   );
 
   void _info(String title, List<String> lines) =>
