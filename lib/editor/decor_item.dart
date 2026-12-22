@@ -349,6 +349,124 @@ class DecorItem {
       ),
   ]);
 
+  static final brideProducts = List<DecorItem>.unmodifiable([
+    for (final (file, label, category, aspect) in const [
+      (
+        'beyaz-parlak-saten',
+        'Beyaz parlak saten fon perde',
+        'Fon Perde',
+        487 / 466,
+      ),
+      (
+        'fiyonklu-fildisi-fon',
+        'Fiyonklu fildişi fon perde',
+        'Fon Perde',
+        485 / 469,
+      ),
+      ('lila-yanli-fon', 'Lila yan perdeli krem fon', 'Fon Perde', 514 / 470),
+      (
+        'capraz-drapeli-sampanya-fon',
+        'Çapraz drapeli şampanya rengi fon',
+        'Fon Perde',
+        493 / 475,
+      ),
+      (
+        'gumus-isiltili-fon',
+        'Gümüş ışıltılı fon perde',
+        'Fon Perde',
+        489 / 474,
+      ),
+      ('pudra-pileli-fon', 'Pudra pileli fon perde', 'Fon Perde', 515 / 475),
+      (
+        'ayakli-beyaz-cicek',
+        'Altın ayaklı sarkan beyaz çiçek',
+        'Çiçek',
+        301 / 468,
+      ),
+      (
+        'yatay-pudra-krem-cicek',
+        'Yatay pudra ve krem çiçek aranjmanı',
+        'Çiçek',
+        619 / 445,
+      ),
+      ('cicekli-hilal', 'Pudra ve beyaz çiçekli hilal', 'Çiçek', 459 / 470),
+      (
+        'lila-dalli-cicek',
+        'Lila dallı dikey çiçek aranjmanı',
+        'Çiçek',
+        329 / 501,
+      ),
+      (
+        'beyaz-cicek-girlandi',
+        'Sarkıtlı beyaz çiçek girlandı',
+        'Çiçek',
+        651 / 349,
+      ),
+      (
+        'ikili-ayakli-cicek',
+        'Altın ayaklı beyaz çiçek çifti',
+        'Çiçek',
+        381 / 488,
+      ),
+      (
+        'sampanya-balon-kemeri',
+        'Şampanya rengi çiçekli balon kemeri',
+        'Balon',
+        539 / 494,
+      ),
+      ('gumus-balon-sutunu', 'Gümüş ve beyaz balon sütunu', 'Balon', 199 / 508),
+      ('tek-tas-balon', 'Tek taş yüzük balon aranjmanı', 'Balon', 333 / 497),
+      (
+        'gumus-fiyonk-balon',
+        'Gümüş fiyonklu balon aranjmanı',
+        'Balon',
+        453 / 394,
+      ),
+      (
+        'gumus-bride-balon',
+        'Gümüş Bride yazılı balon aranjmanı',
+        'Balon',
+        536 / 288,
+      ),
+      ('pudra-balon-halkasi', 'Pudra tonlu balon halkası', 'Balon', 484 / 455),
+      ('bride-to-be-led', 'Bride to Be LED yazısı', 'LED', 496 / 445),
+      ('team-bride-led', 'Team Bride LED yazısı', 'LED', 513 / 449),
+      ('tek-tas-led', 'Tek taş yüzük LED', 'LED', 356 / 477),
+      ('beyaz-fiyonk-led', 'Beyaz fiyonk LED', 'LED', 460 / 422),
+      ('altin-kemer-led', 'Altın ışıklı LED kemer', 'LED', 354 / 491),
+      ('future-mrs-led', 'Future Mrs LED yazısı', 'LED', 541 / 380),
+      (
+        'beyaz-istiridye-ikili',
+        'Beyaz istiridye ikili koltuk',
+        'Taht',
+        440 / 353,
+      ),
+      ('krem-kavisli-ikili', 'Krem kavisli ikili koltuk', 'Taht', 560 / 282),
+      (
+        'krem-yuksek-sirtli-tekli',
+        'Krem yüksek sırtlı tekli koltuk',
+        'Taht',
+        331 / 452,
+      ),
+      ('lila-tekli-koltuk', 'Lila tekli koltuk', 'Taht', 390 / 415),
+      ('altin-ayakli-krem-bank', 'Altın ayaklı krem bank', 'Taht', 568 / 277),
+      (
+        'oval-sirtli-sandalye-cifti',
+        'Oval sırtlı sandalye çifti',
+        'Taht',
+        440 / 445,
+      ),
+    ])
+      DecorItem(
+        'bride-$file',
+        label,
+        Icons.inventory_2_outlined,
+        assetPath: 'assets/editor/bride_products/$file.png',
+        imageAspectRatio: aspect,
+        assetCategory: category,
+      ),
+  ]);
+
   final String name;
   final String label;
   final IconData icon;

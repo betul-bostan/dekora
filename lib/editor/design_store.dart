@@ -80,6 +80,7 @@ class SavedDesign {
         ...DecorItem.weddingFlowers,
         ...DecorItem.weddingProducts,
         ...DecorItem.engagementProducts,
+        ...DecorItem.brideProducts,
       }.where((e) => e.name == raw['decorId']);
       final DecorItem item;
       if (matches.isNotEmpty) {

@@ -385,6 +385,9 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       ] else if (_event == 'Söz / Nişan') ...[
         ...DecorItem.engagementProducts,
         DecorItem.goldenPanel,
+      ] else if (_event == 'Bride') ...[
+        ...DecorItem.brideProducts,
+        DecorItem.goldenPanel,
       ] else ...[
         ...DecorItem.sampleCurtains,
         ...DecorItem.values.where((item) => item.sampleCurtain == null),
