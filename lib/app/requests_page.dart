@@ -293,9 +293,12 @@ class _RequestCard extends StatelessWidget {
       0,
       (sum, item) => sum + item.key.unitPrice! * item.value.quantity,
     );
+    final estimate = priced.any((entry) => entry.key.hasEstimatedPrice)
+        ? 'Tahmini '
+        : '';
     final totalLabel = priced.isEmpty && items.isNotEmpty
         ? 'Fiyat bilinmiyor'
-        : '${_price(total)}${priced.length < items.length ? ' (bilinen)' : ''}';
+        : '$estimate${_price(total)}${priced.length < items.length ? ' (bilinen)' : ''}';
     final quantity = items.fold(0, (sum, item) => sum + item.value.quantity);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(27 * s),
@@ -405,7 +408,7 @@ class _RequestCard extends StatelessWidget {
             title: Text(item.key.label),
             subtitle: Text(
               '${item.value.quantity} × ${switch (item.key.unitPrice) {
-                final price? => _price(price),
+                final price? => item.key.hasEstimatedPrice ? 'Tahmini ${_price(price)}' : _price(price),
                 null => 'Fiyat bilinmiyor',
               }}',
             ),

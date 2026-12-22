@@ -389,7 +389,10 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
           (p.event == _event || _event == null) && p.stock > 0 && p.available,
     );
     final available = [
-      if (_event == 'Düğün') ...[
+      if (_event == 'Kına') ...[
+        ...DecorItem.kinaProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Düğün') ...[
         ...DecorItem.weddingProducts,
         DecorItem.goldenPanel,
       ] else if (_event == 'Söz / Nişan') ...[
@@ -699,13 +702,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
 
   Widget _estimate(double s) {
     final placements = _controller.placements;
-    final total = placements.entries.fold(
-      0,
-      (sum, entry) => sum + (entry.key.unitPrice ?? 0) * entry.value.quantity,
-    );
-    final hasSample = placements.keys.any((item) => item.sampleCurtain != null);
-    final value = hasSample ? _editorPriceLabel(total) : priceLabel(total);
-    final hasUnknown = placements.keys.any((item) => item.unitPrice == null);
+    final value = _editorPriceLabel(knownTotal(placements));
+    final hasUnknown = hasUnknownPrice(placements);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 21 * s),
       child: SizedBox(
@@ -1017,9 +1015,10 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
 
   Widget _selectionDetails(DecorItem item) {
     final placement = _controller.placementOf(item)!;
+    final product = item.product;
     return Column(
       children: [
-        if (item.product case final product?)
+        if (product != null || item.hasEstimatedPrice)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1033,7 +1032,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
               ),
               Text('${placement.quantity}'),
               IconButton(
-                onPressed: placement.quantity >= product.stock
+                onPressed: placement.quantity >= (product?.stock ?? 999)
                     ? null
                     : () =>
                           _controller.setQuantity(item, placement.quantity + 1),
@@ -1176,6 +1175,8 @@ class _CatalogCard extends StatelessWidget {
     final unitPrice = item.unitPrice;
     final price = unitPrice == null
         ? 'Fiyat bilinmiyor'
+        : item.hasEstimatedPrice
+        ? 'Tahmini ${_editorPriceLabel(unitPrice)}'
         : sample == null
         ? priceLabel(unitPrice)
         : _editorPriceLabel(unitPrice);

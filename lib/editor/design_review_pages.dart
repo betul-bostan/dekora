@@ -15,11 +15,11 @@ export '../app/customer_bottom_menu.dart' show SuggestionDestination;
 
 int knownTotal(Map<DecorItem, DecorPlacement> items) => items.entries.fold(
   0,
-  (total, row) => total + (row.key.product?.price ?? 0) * row.value.quantity,
+  (total, row) => total + (row.key.unitPrice ?? 0) * row.value.quantity,
 );
 
 bool hasUnknownPrice(Map<DecorItem, DecorPlacement> items) =>
-    items.keys.any((item) => item.product == null);
+    items.keys.any((item) => item.unitPrice == null);
 
 class DecorColorPage extends StatefulWidget {
   const DecorColorPage({
@@ -590,11 +590,6 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
             sum + (item.key.product?.width ?? 0) * item.value.quantity,
       );
 
-  int _knownCost(Map<DecorItem, DecorPlacement> items) => items.entries.fold(
-    0,
-    (sum, item) => sum + (item.key.unitPrice ?? 0) * item.value.quantity,
-  );
-
   @override
   Widget build(BuildContext context) {
     final items = widget.placements;
@@ -607,7 +602,8 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     );
     final width = _measure(_width.text);
     final height = _measure(_height.text);
-    final total = _knownCost(items);
+    final total = knownTotal(items);
+    final hasEstimates = items.keys.any((item) => item.hasEstimatedPrice);
     final knownWidth = _combinedWidth(items);
     final knownTooHigh =
         height != null &&
@@ -630,8 +626,8 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
       }
     }
     while ((width != null && _combinedWidth(proposal) > width) ||
-        (budget != null && _knownCost(proposal) > budget)) {
-      final economical = budget != null && _knownCost(proposal) > budget;
+        (budget != null && knownTotal(proposal) > budget)) {
+      final economical = budget != null && knownTotal(proposal) > budget;
       num contribution(DecorItem item) =>
           economical ? item.unitPrice ?? 0 : item.product?.width ?? 0;
       final candidates =
@@ -651,7 +647,10 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     final overBudget = budget != null && total > budget;
     final hasWarning = tooWide || knownTooHigh || overBudget;
     final warnings = [
-      if (overBudget) 'Bilinen fiyatlar bütçeyi aşıyor.',
+      if (overBudget)
+        hasEstimates
+            ? 'Tahmini toplam bütçeyi aşıyor.'
+            : 'Bilinen fiyatlar bütçeyi aşıyor.',
       if (tooWide) 'Dekor genişliği ${_meters(knownWidth)} m, alanı aşıyor.',
       if (knownTooHigh) 'Dekor yüksekliği alanı aşıyor.',
       if (!tooWide && !knownTooHigh)
@@ -659,8 +658,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
             ? 'Alan uyumu kontrol edilemedi.'
             : 'Kayıtlı ölçüler girilen alana uyuyor.',
       ...missingMeasures,
-      if (items.keys.any((item) => item.unitPrice == null))
-        'Bazı ürünlerin fiyatı bilinmiyor.',
+      if (hasUnknownPrice(items)) 'Bazı ürünlerin fiyatı bilinmiyor.',
     ];
     final proposalWidth = _combinedWidth(proposal);
     final completeProposalWidth =
@@ -741,7 +739,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
                             ],
                           ),
                           SizedBox(height: 31 * s),
-                          _detailsCard(s, width, height, total),
+                          _detailsCard(s, width, height, total, hasEstimates),
                           SizedBox(height: 25 * s),
                           _statusCard(s, warnings.join(' '), hasWarning),
                           SizedBox(height: 24 * s),
@@ -911,7 +909,13 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     ),
   );
 
-  Widget _detailsCard(double s, double? width, double? height, int total) {
+  Widget _detailsCard(
+    double s,
+    double? width,
+    double? height,
+    int total,
+    bool hasEstimates,
+  ) {
     final area = width != null && height != null
         ? '${_meters(width)} × ${_meters(height)} m'
         : null;
@@ -989,7 +993,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
                     ),
                     SizedBox(height: 5 * s),
                     Text(
-                      'Bilinen toplam · $formattedTotal',
+                      '${hasEstimates ? 'Tahmini toplam' : 'Bilinen toplam'} · $formattedTotal',
                       style: TextStyle(fontSize: 20 * s, color: _ink),
                     ),
                   ],
@@ -1241,10 +1245,8 @@ class DesignSummaryPage extends StatelessWidget {
     final known = items.entries
         .where((entry) => entry.key.unitPrice != null)
         .toList();
-    final total = known.fold(
-      0,
-      (sum, entry) => sum + entry.key.unitPrice! * entry.value.quantity,
-    );
+    final total = knownTotal(items);
+    final hasEstimates = items.keys.any((item) => item.hasEstimatedPrice);
     final allUnknown = known.isEmpty && items.isNotEmpty;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -1326,6 +1328,11 @@ class DesignSummaryPage extends StatelessWidget {
                                 known.length != items.length,
                           ),
                           SizedBox(height: 14 * s),
+                          if (hasEstimates)
+                            _note(
+                              'Tahmini ürün fiyatları firma teklifi değildir.',
+                              s,
+                            ),
                           _note(
                             'Kurulum ve taşıma bedeli ayrıca hesaplanır.',
                             s,
@@ -1456,6 +1463,11 @@ class DesignSummaryPage extends StatelessWidget {
 
   Widget _row(DecorItem item, int quantity, double s) {
     final unitPrice = item.unitPrice;
+    final unitLabel = switch (unitPrice) {
+      null => 'Fiyat bilinmiyor',
+      final price when item.hasEstimatedPrice => 'Tahmini ${_price(price)}',
+      final price => _price(price),
+    };
     final thumbnail = item.sampleCurtain?.thumbnail ?? item.assetPath;
     final product = item.product;
     final Widget image;
@@ -1489,7 +1501,7 @@ class DesignSummaryPage extends StatelessWidget {
           Expanded(
             flex: 30,
             child: Text(
-              '$quantity × ${unitPrice == null ? 'Fiyat bilinmiyor' : _price(unitPrice)}',
+              '$quantity × $unitLabel',
               textAlign: TextAlign.center,
               style: TextStyle(color: _ink, fontSize: 26 * s),
             ),

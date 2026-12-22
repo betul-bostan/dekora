@@ -323,9 +323,10 @@ class _SavedDesignCard extends StatelessWidget {
     );
     final amount = priceLabel(total)
         .replaceAllMapped(RegExp(r'\B(?=(?:\d{3})+(?:,| TL))'), (_) => '.');
-    return priced.length == design.placements.length
-        ? amount
-        : '$amount (bilinen)';
+    final estimate = priced.any((entry) => entry.key.hasEstimatedPrice)
+        ? 'Tahmini '
+        : '';
+    return '$estimate$amount${priced.length == design.placements.length ? '' : ' (bilinen)'}';
   }
 
   @override

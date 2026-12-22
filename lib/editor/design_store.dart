@@ -78,6 +78,7 @@ class SavedDesign {
         ...DecorItem.values,
         ...DecorItem.sampleCurtains,
         ...DecorItem.weddingFlowers,
+        ...DecorItem.kinaProducts,
         ...DecorItem.weddingProducts,
         ...DecorItem.engagementProducts,
         ...DecorItem.brideProducts,
