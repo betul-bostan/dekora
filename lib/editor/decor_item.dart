@@ -467,6 +467,104 @@ class DecorItem {
       ),
   ]);
 
+  static final birthdayProducts = List<DecorItem>.unmodifiable([
+    for (final (file, label, category, aspect) in const [
+      ('gokkusagi-fon', 'Gökkuşağı fon perde', 'Fon Perde', 484 / 463),
+      (
+        'siyah-altin-payetli-fon',
+        'Siyah ve altın payetli fon',
+        'Fon Perde',
+        484 / 465,
+      ),
+      (
+        'lila-drapeli-beyaz-fon',
+        'Lila drapeli beyaz fon',
+        'Fon Perde',
+        488 / 464,
+      ),
+      ('mint-sari-fon', 'Mint yeşili ve sarı fon', 'Fon Perde', 483 / 465),
+      ('mavi-gumus-fon', 'Mavi ve gümüş fon', 'Fon Perde', 488 / 467),
+      ('mercan-krem-fon', 'Mercan ve krem fon', 'Fon Perde', 488 / 464),
+      ('gokkusagi-cicek-sutunu', 'Gökkuşağı çiçek sütunu', 'Çiçek', 226 / 501),
+      (
+        'altin-ayakli-krem-cicek',
+        'Altın ayaklı krem çiçek',
+        'Çiçek',
+        324 / 490,
+      ),
+      ('lila-cicek-kemeri', 'Lila çiçek kemeri', 'Çiçek', 471 / 491),
+      ('aycicegi-aranjmani', 'Dikey ayçiçeği aranjmanı', 'Çiçek', 431 / 493),
+      ('mavi-beyaz-ortanca', 'Mavi ve beyaz ortanca', 'Çiçek', 311 / 501),
+      (
+        'mercan-cicek-girlandi',
+        'Mercan tonlu çiçek girlandı',
+        'Çiçek',
+        613 / 270,
+      ),
+      (
+        'pastel-balon-kemeri',
+        'Pastel gökkuşağı balon kemeri',
+        'Balon',
+        551 / 420,
+      ),
+      (
+        'siyah-altin-balon-sutunu',
+        'Siyah ve altın balon sütunu',
+        'Balon',
+        188 / 459,
+      ),
+      ('lila-yildiz-balon', 'Gümüş yıldızlı lila balonlar', 'Balon', 418 / 471),
+      ('gunes-balon', 'Güneş ve papatya balonları', 'Balon', 502 / 423),
+      ('mavi-yildiz-buketi', 'Mavi yıldızlı balon buketi', 'Balon', 288 / 517),
+      (
+        'seftali-balon-halkasi',
+        'Şeftali tonlu balon halkası',
+        'Balon',
+        488 / 481,
+      ),
+      ('happy-birthday-led', 'Happy Birthday LED yazısı', 'LED', 497 / 383),
+      ('iyi-ki-dogdun-led', 'İyi ki Doğdun LED yazısı', 'LED', 512 / 396),
+      ('renkli-pasta-led', 'Renkli pasta LED', 'LED', 435 / 436),
+      ('konfeti-led', 'Konfeti LED', 'LED', 426 / 423),
+      ('uc-yildiz-led', 'Üç yıldız LED', 'LED', 498 / 433),
+      ('make-a-wish-led', 'Make a Wish LED yazısı', 'LED', 470 / 387),
+      (
+        'lila-istiridye-ikili',
+        'Lila istiridye ikili koltuk',
+        'Taht',
+        491 / 358,
+      ),
+      (
+        'siyah-kapitoneli-tekli',
+        'Siyah kapitoneli tekli koltuk',
+        'Taht',
+        390 / 435,
+      ),
+      (
+        'mint-kavisli-ikili',
+        'Mint yeşili kavisli ikili koltuk',
+        'Taht',
+        579 / 360,
+      ),
+      (
+        'sari-cicek-tekli',
+        'Sarı çiçek biçimli tekli koltuk',
+        'Taht',
+        433 / 450,
+      ),
+      ('mavi-pileli-tekli', 'Mavi pileli tekli koltuk', 'Taht', 456 / 431),
+      ('mercan-ikili', 'Mercan rengi ikili koltuk', 'Taht', 617 / 410),
+    ])
+      DecorItem(
+        'birthday-$file',
+        label,
+        Icons.inventory_2_outlined,
+        assetPath: 'assets/editor/birthday_products/$file.png',
+        imageAspectRatio: aspect,
+        assetCategory: category,
+      ),
+  ]);
+
   final String name;
   final String label;
   final IconData icon;

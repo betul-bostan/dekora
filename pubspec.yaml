@@ -75,6 +75,7 @@ flutter:
     - assets/editor/wedding_products/
     - assets/editor/engagement_products/
     - assets/editor/bride_products/
+    - assets/editor/birthday_products/
     - assets/inspiration/
 
   # To add assets to your application, add an assets section, like this:
