@@ -565,6 +565,139 @@ class DecorItem {
       ),
   ]);
 
+  static final genderRevealProducts = List<DecorItem>.unmodifiable([
+    for (final (file, label, category, aspect) in const [
+      (
+        'pembe-mavi-pileli-fon',
+        'Pembe ve mavi pileli fon',
+        'Fon Perde',
+        452 / 446,
+      ),
+      (
+        'pastel-yanli-krem-fon',
+        'Pastel yan perdeli krem fon',
+        'Fon Perde',
+        479 / 444,
+      ),
+      (
+        'beyaz-salkimli-bej-fon',
+        'Beyaz drapeli bej fon',
+        'Fon Perde',
+        466 / 440,
+      ),
+      (
+        'lila-mint-pileli-fon',
+        'Lila ve mint pileli fon',
+        'Fon Perde',
+        478 / 434,
+      ),
+      (
+        'cift-fiyonklu-krem-fon',
+        'Çift fiyonklu krem fon',
+        'Fon Perde',
+        478 / 442,
+      ),
+      (
+        'seftali-mavi-drapeli-fon',
+        'Şeftali ve mavi drapeli fon',
+        'Fon Perde',
+        500 / 439,
+      ),
+      (
+        'altin-ayakli-pastel-cicek',
+        'Altın ayaklı pastel çiçekler',
+        'Çiçek',
+        320 / 479,
+      ),
+      (
+        'mavi-dalli-beyaz-cicek',
+        'Mavi dallı beyaz çiçek aranjmanı',
+        'Çiçek',
+        522 / 421,
+      ),
+      ('pastel-cicek-kemeri', 'Pembe ve mavi çiçek kemeri', 'Çiçek', 479 / 470),
+      (
+        'pampas-krem-cicek',
+        'Pampaslı krem çiçek aranjmanı',
+        'Çiçek',
+        462 / 483,
+      ),
+      (
+        'sarkitli-pastel-girland',
+        'Sarkıtlı pastel çiçek girlandı',
+        'Çiçek',
+        607 / 223,
+      ),
+      (
+        'ikili-ayakli-pastel-cicek',
+        'Altın ayaklı pastel çiçek çifti',
+        'Çiçek',
+        421 / 485,
+      ),
+      (
+        'pembe-mavi-balon-kemeri',
+        'Pembe ve mavi balon kemeri',
+        'Balon',
+        530 / 467,
+      ),
+      ('ayicikli-balon-sutunu', 'Ayıcıklı balon sütunu', 'Balon', 215 / 481),
+      (
+        'soru-isaretli-siyah-balon',
+        'Soru işaretli siyah balon',
+        'Balon',
+        327 / 474,
+      ),
+      ('bulutlu-balon-hilali', 'Bulutlu balon hilali', 'Balon', 428 / 484),
+      (
+        'kalpli-ikili-balon-buketi',
+        'Kalpli ikili balon buketi',
+        'Balon',
+        427 / 480,
+      ),
+      (
+        'pastel-balon-halkasi',
+        'Altın halkalı pastel balonlar',
+        'Balon',
+        494 / 475,
+      ),
+      ('boy-or-girl-led', 'Boy or Girl LED yazısı', 'LED', 434 / 470),
+      ('hello-baby-led', 'Hello Baby LED yazısı', 'LED', 490 / 436),
+      ('ayicik-led', 'Ayıcık biçimli LED', 'LED', 389 / 467),
+      ('mavi-bulut-led', 'Mavi bulut LED', 'LED', 477 / 336),
+      (
+        'ikili-soru-isareti-led',
+        'Pembe ve mavi soru işareti LED',
+        'LED',
+        411 / 359,
+      ),
+      ('oh-baby-led', 'Oh Baby LED yazısı', 'LED', 481 / 439),
+      (
+        'pembe-istiridye-ikili',
+        'Pembe istiridye ikili koltuk',
+        'Taht',
+        483 / 340,
+      ),
+      ('mavi-kavisli-ikili', 'Mavi kavisli ikili koltuk', 'Taht', 497 / 312),
+      ('bej-yuvarlak-ikili', 'Bej yuvarlak ikili koltuk', 'Taht', 500 / 296),
+      (
+        'pembe-mavi-sandalye-cifti',
+        'Pembe ve mavi sandalye çifti',
+        'Taht',
+        455 / 338,
+      ),
+      ('krem-bank', 'Krem döşemeli bank', 'Taht', 519 / 239),
+      ('mint-tekli', 'Mint yeşili tekli koltuk', 'Taht', 372 / 365),
+    ])
+      DecorItem(
+        'gender-reveal-$file',
+        label,
+        Icons.inventory_2_outlined,
+        assetPath: 'assets/editor/gender_reveal_products/$file.png',
+        imageAspectRatio: aspect,
+        assetCategory: category,
+      ),
+  ]);
+
   final String name;
   final String label;
   final IconData icon;

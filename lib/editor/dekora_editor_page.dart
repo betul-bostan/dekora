@@ -391,6 +391,9 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       ] else if (_event == 'Doğum Günü') ...[
         ...DecorItem.birthdayProducts,
         DecorItem.goldenPanel,
+      ] else if (_event == 'Cinsiyet Partisi') ...[
+        ...DecorItem.genderRevealProducts,
+        DecorItem.goldenPanel,
       ] else ...[
         ...DecorItem.sampleCurtains,
         ...DecorItem.values.where((item) => item.sampleCurtain == null),
