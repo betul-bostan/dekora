@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../editor/catalog_product.dart';
-import '../editor/design_review_pages.dart' show SuggestionDestination;
+import 'customer_bottom_menu.dart';
 import 'bottom_menu_icons.dart';
 
 const _cream = Color(0xfffaf4ec);
@@ -29,6 +29,7 @@ class InspirationPage extends StatefulWidget {
     required this.onFavoritesFilterChanged,
     required this.onDesign,
     required this.onNavigate,
+    this.customerNavigation = true,
     super.key,
   });
 
@@ -39,6 +40,7 @@ class InspirationPage extends StatefulWidget {
   final ValueChanged<bool> onFavoritesFilterChanged;
   final ValueChanged<CatalogProduct> onDesign;
   final ValueChanged<SuggestionDestination> onNavigate;
+  final bool customerNavigation;
 
   @override
   State<InspirationPage> createState() => _InspirationPageState();
@@ -75,7 +77,15 @@ class _InspirationPageState extends State<InspirationPage> {
       ),
       child: Scaffold(
         backgroundColor: _cream,
-        bottomNavigationBar: _navigation(),
+        bottomNavigationBar: widget.customerNavigation
+            ? CustomerBottomMenu(
+                selected: SuggestionDestination.home,
+                onNavigate: widget.onNavigate,
+                background: _cream,
+                foreground: _burgundy,
+                border: _line,
+              )
+            : _navigation(),
         body: SafeArea(
           bottom: false,
           child: LayoutBuilder(

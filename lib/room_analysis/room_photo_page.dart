@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:image_picker/image_picker.dart';
 
+import '../app/customer_bottom_menu.dart';
 import 'room_analysis_client.dart';
 import 'room_analysis_page.dart';
 
@@ -13,10 +14,12 @@ class RoomPhotoPage extends StatefulWidget {
   const RoomPhotoPage({
     super.key,
     this.picker,
+    this.onNavigate,
     this.serviceUrl = const String.fromEnvironment('ROOM_ANALYSIS_URL'),
   });
 
   final ImagePicker? picker;
+  final ValueChanged<SuggestionDestination>? onNavigate;
   final String serviceUrl;
 
   @override
@@ -153,7 +156,11 @@ class _RoomPhotoPageState extends State<RoomPhotoPage> {
       if (!mounted || !identical(photo, _photo)) return;
       final accepted = await Navigator.of(context).push<RoomDesignBackground>(
         MaterialPageRoute<RoomDesignBackground>(
-          builder: (_) => RoomAnalysisPage(analysis: result, serviceBase: base),
+          builder: (_) => RoomAnalysisPage(
+            analysis: result,
+            serviceBase: base,
+            onNavigate: widget.onNavigate,
+          ),
         ),
       );
       if (mounted && accepted != null && identical(photo, _photo)) {

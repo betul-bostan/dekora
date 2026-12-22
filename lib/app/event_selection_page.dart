@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../editor/catalog_product.dart';
-import 'bottom_menu_icons.dart';
+import 'customer_bottom_menu.dart';
 
 const _cream = Color(0xFFF9F3EA);
 const _burgundy = Color(0xFF72091F);
@@ -12,16 +12,12 @@ const _referenceWidth = 898.0;
 class EventSelectionPage extends StatelessWidget {
   const EventSelectionPage({
     required this.onEventSelected,
-    required this.onExplore,
-    required this.onSaved,
-    required this.onProfile,
+    this.onNavigate,
     super.key,
   });
 
   final ValueChanged<String> onEventSelected;
-  final VoidCallback onExplore;
-  final VoidCallback onSaved;
-  final VoidCallback onProfile;
+  final ValueChanged<SuggestionDestination>? onNavigate;
 
   static const _photos = [
     'kina',
@@ -180,57 +176,12 @@ class EventSelectionPage extends StatelessWidget {
           },
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth.clamp(0.0, 560.0);
-            return SizedBox(
-              height: 121 * width / _referenceWidth,
-              child: Center(
-                child: SizedBox(
-                  width: width,
-                  child: FittedBox(
-                    child: SizedBox(
-                      width: _referenceWidth,
-                      height: 121,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          border: Border.symmetric(
-                            horizontal: BorderSide(color: Color(0xFFEDE4D7)),
-                          ),
-                        ),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: Row(
-                            children: [
-                              _EventMenuItem(
-                                label: 'Keşfet',
-                                icon: BottomMenuIcons.explore,
-                                selected: true,
-                                onPressed: onExplore,
-                              ),
-                              _EventMenuItem(
-                                label: 'Tasarımlarım',
-                                icon: BottomMenuIcons.designs,
-                                onPressed: onSaved,
-                              ),
-                              _EventMenuItem(
-                                label: 'Profil',
-                                icon: BottomMenuIcons.profile,
-                                onPressed: onProfile,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
+      bottomNavigationBar: CustomerBottomMenu(
+        selected: SuggestionDestination.home,
+        onNavigate: onNavigate,
+        background: _cream,
+        foreground: _burgundy,
+        border: const Color(0xFFEDE4D7),
       ),
     ),
   );
@@ -330,58 +281,6 @@ class _EventCard extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _EventMenuItem extends StatelessWidget {
-  const _EventMenuItem({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.selected = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? _burgundy : const Color(0xFF464644);
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: InkWell(
-          onTap: onPressed,
-          child: Column(
-            children: [
-              const SizedBox(height: 8),
-              Icon(icon, size: 52, color: color),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 25,
-                  color: color,
-                ),
-              ),
-              const Spacer(),
-              if (selected)
-                const SizedBox(
-                  width: 104,
-                  height: 4,
-                  child: ColoredBox(color: _burgundy),
-                ),
-              const SizedBox(height: 11),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _GoldAccentPainter extends CustomPainter {

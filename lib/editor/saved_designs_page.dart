@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../app/bottom_menu_icons.dart';
+import '../app/customer_bottom_menu.dart';
 import 'catalog_product.dart';
-import 'design_review_pages.dart' show SuggestionDestination;
 import 'design_store.dart';
 
 const _cream = Color(0xfffaf4ec);
@@ -264,94 +263,13 @@ class _SavedDesignsPageState extends State<SavedDesignsPage> {
     },
   );
 
-  Widget _navigation() => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: _paper,
-      border: Border(top: BorderSide(color: _line)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, limits) {
-          final width = limits.maxWidth.clamp(0.0, 560.0);
-          final s = width / 909;
-          return Center(
-            heightFactor: 1,
-            child: SizedBox(
-              width: width,
-              child: Row(
-                children: [
-                  for (final (label, icon, destination) in const [
-                    (
-                      'Keşfet',
-                      BottomMenuIcons.explore,
-                      SuggestionDestination.home,
-                    ),
-                    (
-                      'Tasarımlarım',
-                      BottomMenuIcons.designs,
-                      SuggestionDestination.events,
-                    ),
-                    (
-                      'Profil',
-                      BottomMenuIcons.profile,
-                      SuggestionDestination.profile,
-                    ),
-                  ])
-                    Expanded(child: _navItem(s, label, icon, destination)),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ),
+  Widget _navigation() => CustomerBottomMenu(
+    selected: SuggestionDestination.events,
+    onNavigate: widget.onNavigate,
+    background: _paper,
+    foreground: _burgundy,
+    border: _line,
   );
-
-  Widget _navItem(
-    double s,
-    String label,
-    IconData icon,
-    SuggestionDestination destination,
-  ) {
-    final selected = destination == SuggestionDestination.events;
-    final color = selected ? _burgundy : _muted;
-    return Semantics(
-      selected: selected,
-      child: InkWell(
-        onTap: selected || widget.onNavigate == null
-            ? null
-            : () => widget.onNavigate!(destination),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12 * s, 13 * s, 12 * s, 5 * s),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 49 * s),
-              SizedBox(height: 5 * s),
-              Text(
-                label,
-                style: selected
-                    ? _serif(31 * s)
-                    : TextStyle(color: color, fontSize: 29 * s),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              SizedBox(height: 12 * s),
-              Container(
-                width: 230 * s,
-                height: 10 * s,
-                decoration: BoxDecoration(
-                  color: selected ? _burgundy : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8 * s),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _SavedDesignCard extends StatelessWidget {
@@ -566,7 +484,7 @@ class _SavedDesignBranch extends CustomPainter {
             (39.0, 102.0, -1.39),
             (69.0, 85.0, -.9),
             (91.0, 73.0, .18),
-          (121.0, 55.0, -1.0),
+            (121.0, 55.0, -1.0),
             (151.0, 29.0, .16),
           ];
     for (final (x, y, angle) in leaves) {

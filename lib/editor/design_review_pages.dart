@@ -1,9 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../app/bottom_menu_icons.dart';
+import '../app/customer_bottom_menu.dart';
 import '../app/delivery_layout.dart';
 import '../app/delivery_store.dart';
 import '../room_analysis/room_analysis_client.dart';
@@ -12,6 +10,8 @@ import 'decor_item.dart';
 import 'design_store.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
+
+export '../app/customer_bottom_menu.dart' show SuggestionDestination;
 
 int knownTotal(Map<DecorItem, DecorPlacement> items) => items.entries.fold(
   0,
@@ -330,7 +330,8 @@ class _DecorColorPageState extends State<DecorColorPage> {
 
   Widget _productCard(double s) {
     final item = widget.item;
-    final isBurgundyCurtain = _tint == catalogColors['Bordo'] &&
+    final isBurgundyCurtain =
+        _tint == catalogColors['Bordo'] &&
         item?.sampleCurtain?.colorName != 'Bordo' &&
         (item == null ||
             item.sampleCurtain != null ||
@@ -517,8 +518,6 @@ class _DecorColorPageState extends State<DecorColorPage> {
   );
 }
 
-enum SuggestionDestination { home, events, profile }
-
 class DesignSuggestionsPage extends StatefulWidget {
   const DesignSuggestionsPage({
     required this.placements,
@@ -528,6 +527,7 @@ class DesignSuggestionsPage extends StatefulWidget {
     this.roomWidth,
     this.roomHeight,
     this.onInspiration,
+    this.onClear,
     this.onNavigate,
     super.key,
   });
@@ -538,6 +538,7 @@ class DesignSuggestionsPage extends StatefulWidget {
   final double? roomWidth;
   final double? roomHeight;
   final VoidCallback? onInspiration;
+  final VoidCallback? onClear;
   final ValueChanged<SuggestionDestination>? onNavigate;
 
   @override
@@ -867,10 +868,16 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
               icon: Icon(Icons.menu, color: _burgundy, size: 47 * s),
               itemBuilder: (_) => [
                 for (final (label, _, destination)
-                    in _CustomerBottomMenu.destinations)
+                    in CustomerBottomMenu.destinations)
                   PopupMenuItem(value: destination, child: Text(label)),
+                if (widget.onClear != null)
+                  PopupMenuItem(
+                    key: const Key('clearButton'),
+                    onTap: widget.onClear,
+                    child: const Text('Temizle'),
+                  ),
               ],
-              enabled: widget.onNavigate != null,
+              enabled: widget.onNavigate != null || widget.onClear != null,
             ),
           ),
         ),
@@ -1177,7 +1184,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     );
   }
 
-  Widget _navigation() => _CustomerBottomMenu(
+  Widget _navigation() => CustomerBottomMenu(
     selected: SuggestionDestination.home,
     onNavigate: widget.onNavigate,
     background: _cream,
@@ -1621,108 +1628,11 @@ class DesignSummaryPage extends StatelessWidget {
           );
   }
 
-  Widget _navigation() => _CustomerBottomMenu(
+  Widget _navigation() => CustomerBottomMenu(
     selected: SuggestionDestination.events,
     onNavigate: onNavigate,
     background: _cream,
     foreground: _burgundy,
     border: _line,
   );
-}
-
-class _CustomerBottomMenu extends StatelessWidget {
-  const _CustomerBottomMenu({
-    required this.selected,
-    required this.onNavigate,
-    required this.background,
-    required this.foreground,
-    required this.border,
-  });
-
-  static const destinations = [
-    ('Keşfet', BottomMenuIcons.explore, SuggestionDestination.home),
-    ('Tasarımlarım', BottomMenuIcons.designs, SuggestionDestination.events),
-    ('Profil', BottomMenuIcons.profile, SuggestionDestination.profile),
-  ];
-
-  final SuggestionDestination selected;
-  final ValueChanged<SuggestionDestination>? onNavigate;
-  final Color background;
-  final Color foreground;
-  final Color border;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: background,
-      border: Border(top: BorderSide(color: border)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, limits) {
-          final width = limits.maxWidth.clamp(0.0, 560.0);
-          final s = width / 909;
-          return Center(
-            heightFactor: 1,
-            child: SizedBox(
-              width: width,
-              child: Row(
-                children: [
-                  for (final (label, icon, destination) in destinations)
-                    Expanded(child: _navItem(s, label, icon, destination)),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ),
-  );
-
-  Widget _navItem(
-    double s,
-    String label,
-    IconData icon,
-    SuggestionDestination destination,
-  ) {
-    final selected = destination == this.selected;
-    final color = selected ? foreground : const Color(0xff656265);
-    return Semantics(
-      selected: selected,
-      child: InkWell(
-        onTap: onNavigate == null ? null : () => onNavigate!(destination),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(8 * s, 11 * s, 8 * s, 8 * s),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 44 * s),
-              SizedBox(height: 5 * s),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 25 * s,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-              SizedBox(height: 10 * s),
-              Container(
-                width: 128 * s,
-                height: 6 * s,
-                decoration: BoxDecoration(
-                  color: selected ? foreground : Colors.transparent,
-                  borderRadius: BorderRadius.circular(3 * s),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

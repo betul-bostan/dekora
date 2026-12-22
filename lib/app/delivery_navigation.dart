@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../editor/catalog_product.dart';
 import '../editor/dekora_editor_page.dart';
-import '../editor/design_review_pages.dart';
 import '../editor/design_store.dart';
 import '../editor/saved_designs_page.dart';
+import '../room_analysis/room_analysis_client.dart';
+import '../room_analysis/room_photo_page.dart';
 import 'catalog_page.dart';
+import 'customer_bottom_menu.dart';
 import 'delivery_layout.dart';
 import 'delivery_store.dart';
 import 'event_selection_page.dart';
@@ -17,9 +19,16 @@ import 'requests_page.dart';
 import 'role_selection_page.dart';
 
 class DeliveryHome extends StatefulWidget {
-  const DeliveryHome({this.customerTab, super.key});
+  const DeliveryHome({
+    this.customerTab,
+    this.drafts,
+    this.selectedEvent,
+    super.key,
+  });
 
   final int? customerTab;
+  final Map<String?, EditorDraft>? drafts;
+  final String? selectedEvent;
 
   @override
   State<DeliveryHome> createState() => _DeliveryHomeState();
@@ -30,6 +39,8 @@ class _DeliveryHomeState extends State<DeliveryHome> {
   final _designs = DesignStore();
   late bool? _organizer = widget.customerTab == null ? null : false;
   late int _tab = widget.customerTab ?? 0;
+  late final _drafts = widget.drafts ?? <String?, EditorDraft>{};
+  late String? _selectedEvent = widget.selectedEvent;
   String? _filter;
   bool _busy = false;
   bool _favoritesOnly = false;
@@ -43,7 +54,13 @@ class _DeliveryHomeState extends State<DeliveryHome> {
     _filter = null;
   });
 
-  Future<void> _openEditor({String? event, SavedDesign? saved}) async {
+  Future<void> _openEditor({
+    String? event,
+    SavedDesign? saved,
+    RoomDesignBackground? background,
+  }) async {
+    final selectedEvent = saved?.event ?? event;
+    if (selectedEvent != null) _selectedEvent = selectedEvent;
     List<CatalogProduct> catalog;
     try {
       catalog = await _catalog;
@@ -57,6 +74,9 @@ class _DeliveryHomeState extends State<DeliveryHome> {
         builder: (_) => DekoraEditorPage(
           event: event,
           initialDesign: saved,
+          draft: saved == null ? _drafts[selectedEvent] : null,
+          background: background,
+          onDraftChanged: (draft) => _drafts[draft.event] = draft,
           products: catalog,
           designStore: _designs,
           deliveryStore: _store,
@@ -73,13 +93,47 @@ class _DeliveryHomeState extends State<DeliveryHome> {
       _openSaved();
       return;
     }
+    if (destination == SuggestionDestination.room) {
+      _openRoom();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => DeliveryHome(
+          drafts: _drafts,
+          selectedEvent: _selectedEvent,
           customerTab: destination == SuggestionDestination.profile ? 2 : 0,
         ),
       ),
     );
+  }
+
+  Future<void> _openRoom() async {
+    final navigator = Navigator.of(context);
+    final background = await navigator.push<RoomDesignBackground>(
+      MaterialPageRoute(
+        builder: (_) => RoomPhotoPage(onNavigate: _navigateFromSuggestions),
+      ),
+    );
+    if (!mounted || background == null) return;
+    final event =
+        _selectedEvent ??
+        await navigator.push<String>(
+          MaterialPageRoute(
+            builder: (_) => EventSelectionPage(
+              onEventSelected: (event) => navigator.pop(event),
+              onNavigate: (destination) {
+                if (destination == SuggestionDestination.events ||
+                    destination == SuggestionDestination.profile) {
+                  _navigateFromSuggestions(destination);
+                }
+              },
+            ),
+          ),
+        );
+    if (mounted && event != null) {
+      await _openEditor(event: event, background: background);
+    }
   }
 
   Future<void> _openSaved() async {
@@ -217,6 +271,8 @@ class _DeliveryHomeState extends State<DeliveryHome> {
   void _selectTab(bool organizer, int index) {
     if (!organizer && index == 1) {
       _openSaved();
+    } else if (!organizer && index == 3) {
+      _openRoom();
     } else {
       setState(() {
         _tab = index;
@@ -241,14 +297,11 @@ class _DeliveryHomeState extends State<DeliveryHome> {
 
   Widget _eventsPage() => EventSelectionPage(
     onEventSelected: (event) => _openEditor(event: event),
-    onExplore: () => setState(() {
-      _tab = 0;
-      _filter = null;
-    }),
-    onSaved: _openSaved,
-    onProfile: () => setState(() {
-      _tab = 2;
-      _filter = null;
+    onNavigate: (destination) => _selectTab(false, switch (destination) {
+      SuggestionDestination.home => 0,
+      SuggestionDestination.events => 1,
+      SuggestionDestination.profile => 2,
+      SuggestionDestination.room => 3,
     }),
   );
 
@@ -363,10 +416,9 @@ class _DeliveryHomeState extends State<DeliveryHome> {
           catalog: catalog,
           favorites: favorites,
           favoritesOnly: _favoritesOnly,
-          onFavoritesChanged: (ids) => _saveProfile({
-            ...profile,
-            'favorites': ids.toList(),
-          }),
+          customerNavigation: _organizer != true,
+          onFavoritesChanged: (ids) =>
+              _saveProfile({...profile, 'favorites': ids.toList()}),
           onFavoritesFilterChanged: (enabled) => _favoritesOnly = enabled,
           onDesign: (product) => _openEditor(event: product.event),
           onNavigate: _navigateFromSuggestions,

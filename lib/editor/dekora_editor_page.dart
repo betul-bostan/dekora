@@ -15,12 +15,25 @@ import 'design_review_pages.dart';
 import 'design_store.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
-import 'saved_designs_page.dart';
+
+typedef EditorDraft = ({
+  String id,
+  String? savedId,
+  String name,
+  String? event,
+  Map<DecorItem, DecorPlacement> placements,
+  List<DecorItem> layerOrder,
+  RoomDesignBackground? background,
+  int? curtainTint,
+});
 
 class DekoraEditorPage extends StatefulWidget {
   const DekoraEditorPage({
     this.designStore,
     this.initialDesign,
+    this.draft,
+    this.background,
+    this.onDraftChanged,
     this.event,
     this.products = const [],
     this.deliveryStore,
@@ -30,6 +43,9 @@ class DekoraEditorPage extends StatefulWidget {
   });
   final DesignStore? designStore;
   final SavedDesign? initialDesign;
+  final EditorDraft? draft;
+  final RoomDesignBackground? background;
+  final ValueChanged<EditorDraft>? onDraftChanged;
   final String? event;
   final List<CatalogProduct> products;
   final DeliveryStore? deliveryStore;
@@ -56,7 +72,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   String? _catalogCategory;
   late final DeliveryStore _deliveryStore =
       widget.deliveryStore ?? DeliveryStore();
-  late final String _draftId = DateTime.now().microsecondsSinceEpoch.toString();
+  late final String _draftId =
+      widget.draft?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
 
   @override
   void initState() {
@@ -65,6 +82,18 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _designStore = widget.designStore ?? DesignStore();
     _event = widget.event;
     if (widget.initialDesign case final design?) _restore(design);
+    if (widget.draft case final draft?) {
+      _designId = draft.savedId;
+      _designName = draft.name;
+      _event = draft.event ?? _event;
+      _roomBackground = draft.background;
+      _photoCurtainTint = draft.curtainTint;
+      _controller.openDesign(draft.placements, draft.layerOrder);
+    }
+    if (widget.background case final background?) {
+      _roomBackground = background;
+      _photoCurtainTint = null;
+    }
     _controller.addListener(_refresh);
   }
 
@@ -75,7 +104,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   Future<void> _chooseRoom() async {
     final background = await Navigator.of(context).push<RoomDesignBackground>(
       MaterialPageRoute<RoomDesignBackground>(
-        builder: (_) => const RoomPhotoPage(),
+        builder: (_) => RoomPhotoPage(onNavigate: widget.onSuggestionsNavigate),
       ),
     );
     if (!mounted || background == null) return;
@@ -169,41 +198,6 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     }
   }
 
-  Future<void> _openSavedDesigns() async {
-    final design = await Navigator.of(context).push<SavedDesign>(
-      MaterialPageRoute(
-        builder: (_) => SavedDesignsPage(
-          store: _designStore,
-          onNavigate: widget.onSuggestionsNavigate,
-        ),
-      ),
-    );
-    if (!mounted || design == null) return;
-    if (!_controller.isEmpty || _controller.canUndo) {
-      final replace = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Kayıtlı tasarım açılsın mı?'),
-          content: const Text(
-            'Mevcut düzen kayıtlı tasarımla değiştirilecek. Kaydedilmemiş değişiklikler ve geri alma geçmişi bırakılacak.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Tasarımı Aç'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || replace != true) return;
-    }
-    _restore(design);
-  }
-
   void _restore(SavedDesign design) {
     _designId = design.id;
     _designName = design.name;
@@ -251,6 +245,21 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     }
   }
 
+  void _navigateFromReview(SuggestionDestination destination) {
+    if (destination == SuggestionDestination.room) {
+      Navigator.of(context).pop();
+      _chooseRoom();
+    } else {
+      _rememberDraft();
+      widget.onSuggestionsNavigate?.call(destination);
+    }
+  }
+
+  void _clearFromSuggestions() {
+    Navigator.of(context).pop();
+    _controller.clear();
+  }
+
   Future<void> _suggestions() async {
     final result = await Navigator.of(context)
         .push<Map<DecorItem, DecorPlacement>>(
@@ -263,7 +272,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
               roomWidth: _roomBackground?.widthCm,
               roomHeight: _roomBackground?.heightCm,
               onInspiration: widget.onSuggestionsInspiration,
-              onNavigate: widget.onSuggestionsNavigate,
+              onNavigate: _navigateFromReview,
+              onClear: _controller.isEmpty ? null : _clearFromSuggestions,
             ),
           ),
         );
@@ -302,7 +312,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
             design: design,
             store: _deliveryStore,
             composition: bytes,
-            onNavigate: widget.onSuggestionsNavigate,
+            onNavigate: _navigateFromReview,
           ),
         ),
       );
@@ -403,7 +413,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     final category =
         _catalogCategory ?? (widget.deliveryStore != null ? 'Fon Perde' : null);
     final selected = _controller.selectedItem;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
@@ -434,15 +444,23 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                       children: [
                         Expanded(
                           child: _EditorAction(
-                            key: const Key('undoButton'),
-                            label: 'Geri Al',
-                            icon: Icons.replay_rounded,
+                            label: 'Akıllı Öneriler',
+                            icon: Icons.auto_awesome_outlined,
                             scale: s,
-                            height: 82,
+                            height: 96,
                             emphasis: true,
-                            onPressed: _controller.canUndo
-                                ? _controller.undo
-                                : null,
+                            onPressed: _suggestions,
+                          ),
+                        ),
+                        SizedBox(width: 13 * s),
+                        Expanded(
+                          child: _EditorAction(
+                            label: 'Tasarım Özeti',
+                            icon: Icons.article_outlined,
+                            scale: s,
+                            height: 96,
+                            emphasis: true,
+                            onPressed: _summary,
                           ),
                         ),
                         SizedBox(width: 13 * s),
@@ -451,7 +469,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                             label: 'Kaydet',
                             icon: Icons.save_outlined,
                             scale: s,
-                            height: 82,
+                            height: 96,
                             filled: true,
                             emphasis: true,
                             onPressed: _saving ? null : _saveDesign,
@@ -561,7 +579,24 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
         ),
       ),
     );
+    return PopScope<void>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _rememberDraft();
+      },
+      child: page,
+    );
   }
+
+  void _rememberDraft() => widget.onDraftChanged?.call((
+    id: _draftId,
+    savedId: _designId,
+    name: _designName,
+    event: _event,
+    placements: _controller.placements,
+    layerOrder: List.unmodifiable(_controller.layerOrder),
+    background: _roomBackground,
+    curtainTint: _photoCurtainTint,
+  ));
 
   Widget _heading(BuildContext context, double s) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -624,71 +659,6 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                   ),
                   Expanded(
                     child: Divider(thickness: 1.8 * s, color: _editorGold),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              top: 65 * s,
-              right: 126 * s,
-              width: 54 * s,
-              height: 93 * s,
-              child: ExcludeSemantics(
-                child: Icon(
-                  Icons.favorite_border_rounded,
-                  color: _editorBurgundy,
-                  size: 47 * s,
-                ),
-              ),
-            ),
-            Positioned(
-              top: 65 * s,
-              right: 21 * s,
-              width: 93 * s,
-              height: 93 * s,
-              child: PopupMenuButton<String>(
-                key: const Key('designMenu'),
-                tooltip: 'Tasarım işlemleri',
-                enabled: !_saving,
-                icon: Icon(
-                  Icons.folder_outlined,
-                  size: 46 * s,
-                  color: _editorBurgundy,
-                ),
-                onSelected: (value) {
-                  if (value == 'save') _saveDesign();
-                  if (value == 'open') _openSavedDesigns();
-                  if (value == 'room') _chooseRoom();
-                  if (value == 'suggestions') _suggestions();
-                  if (value == 'summary') _summary();
-                  if (value == 'clear') _controller.clear();
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'save',
-                    child: Text('Tasarımı Kaydet'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'open',
-                    child: Text('Kayıtlı Tasarımlar'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'room',
-                    child: Text('Mekânını Ekle'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'suggestions',
-                    child: Text('Akıllı Öneriler'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'summary',
-                    child: Text('Tasarım Özeti'),
-                  ),
-                  PopupMenuItem(
-                    key: const Key('clearButton'),
-                    value: 'clear',
-                    enabled: !_controller.isEmpty,
-                    child: const Text('Temizle'),
                   ),
                 ],
               ),

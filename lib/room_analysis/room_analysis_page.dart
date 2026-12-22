@@ -3,14 +3,20 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
-import '../app/bottom_menu_icons.dart';
+import '../app/customer_bottom_menu.dart';
 import 'room_analysis_client.dart';
 
 class RoomAnalysisPage extends StatefulWidget {
-  const RoomAnalysisPage({required this.analysis, this.serviceBase, super.key});
+  const RoomAnalysisPage({
+    required this.analysis,
+    this.serviceBase,
+    this.onNavigate,
+    super.key,
+  });
 
   final RoomAnalysis analysis;
   final Uri? serviceBase;
+  final ValueChanged<SuggestionDestination>? onNavigate;
 
   @override
   State<RoomAnalysisPage> createState() => _RoomAnalysisPageState();
@@ -152,7 +158,19 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
       ),
       child: Scaffold(
         backgroundColor: _cream,
-        bottomNavigationBar: const _AnalysisMenu(),
+        bottomNavigationBar: CustomerBottomMenu(
+          selected: SuggestionDestination.room,
+          onNavigate: widget.onNavigate == null
+              ? null
+              : (destination) {
+                  if (destination != SuggestionDestination.room) {
+                    widget.onNavigate!(destination);
+                  }
+                },
+          background: _cream,
+          foreground: _burgundy,
+          border: const Color(0xFFF1E8DE),
+        ),
         body: SafeArea(
           top: false,
           bottom: false,
@@ -763,90 +781,6 @@ class _LayerToggle extends StatelessWidget {
       ),
     );
   }
-}
-
-class _AnalysisMenu extends StatelessWidget {
-  const _AnalysisMenu();
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth.clamp(0.0, 560.0);
-        final s = width / 898;
-        return SizedBox(
-          height: 111 * s,
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFF1E8DE))),
-            ),
-            child: Center(
-              child: SizedBox(
-                width: width,
-                child: Row(
-                  children: [
-                    for (final (icon, label, selected) in const [
-                      (BottomMenuIcons.explore, 'Ana Sayfa', false),
-                      (Icons.grid_view_rounded, 'Kategoriler', false),
-                      (Icons.photo_camera_outlined, 'Mekân Analizi', true),
-                      (Icons.favorite_border_rounded, 'Favoriler', false),
-                      (BottomMenuIcons.profile, 'Hesabım', false),
-                    ])
-                      Expanded(
-                        child: Semantics(
-                          selected: selected,
-                          child: Container(
-                            height: 93 * s,
-                            margin: EdgeInsets.symmetric(horizontal: 4 * s),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? const Color(0xFFF2DEDA)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(27 * s),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  icon,
-                                  size: 45 * s,
-                                  color: selected
-                                      ? _RoomAnalysisPageState._burgundy
-                                      : _RoomAnalysisPageState._ink,
-                                ),
-                                SizedBox(height: 5 * s),
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 6 * s,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 21 * s,
-                                        color: selected
-                                            ? _RoomAnalysisPageState._burgundy
-                                            : _RoomAnalysisPageState._ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }
 
 class _AnalysisBrandLeaf extends CustomPainter {

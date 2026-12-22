@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'bottom_menu_icons.dart';
+import 'customer_bottom_menu.dart';
 
 const _cream = Color(0xfffaf3e9);
 const _burgundy = Color(0xff761329);
@@ -63,7 +64,20 @@ class ProfilePage extends StatelessWidget {
     ),
     child: Scaffold(
       backgroundColor: _cream,
-      bottomNavigationBar: _navigation(),
+      bottomNavigationBar: organizer
+          ? _navigation()
+          : CustomerBottomMenu(
+              selected: SuggestionDestination.profile,
+              onNavigate: (destination) => onNavigate(switch (destination) {
+                SuggestionDestination.home => 0,
+                SuggestionDestination.events => 1,
+                SuggestionDestination.profile => 2,
+                SuggestionDestination.room => 3,
+              }),
+              background: _cream,
+              foreground: _burgundy,
+              border: _line,
+            ),
       body: SafeArea(
         bottom: false,
         child: LayoutBuilder(
