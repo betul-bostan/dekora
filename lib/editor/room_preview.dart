@@ -9,6 +9,7 @@ import 'catalog_product.dart';
 import 'decor_item.dart';
 import 'editor_controller.dart';
 import 'photo_curtain_recolor.dart';
+import 'regional_decor_color.dart';
 import 'room_placement_guide.dart';
 
 class RoomPreview extends StatelessWidget {
@@ -159,8 +160,9 @@ class RoomPreview extends StatelessWidget {
                                 onTapUp: (details) {
                                   if (curtain.contains(
                                     details.localPosition / scale,
-                                  ))
+                                  )) {
                                     select();
+                                  }
                                 },
                               ),
                           ],
@@ -400,16 +402,27 @@ class DecorArt extends StatelessWidget {
       ),
       _ => Image.memory(item.product!.png, fit: BoxFit.contain),
     };
-    if (color == catalogColors['Bordo'] &&
-        item.sampleCurtain?.colorName != 'Bordo' &&
-        (item.sampleCurtain != null || item.catalogCategory == 'Fon Perde')) {
-      return ColorFiltered(colorFilter: burgundyFabricFilter(item), child: art);
-    }
     if (color == null ||
         color == catalogColors[item.sampleCurtain?.colorName]) {
       return art;
     }
-    return ColorFiltered(colorFilter: _layerColor(Color(color)), child: art);
+    final filter =
+        color == catalogColors['Bordo'] &&
+            (item.sampleCurtain != null || item.catalogCategory == 'Fon Perde')
+        ? burgundyFabricFilter(item)
+        : _layerColor(Color(color));
+    if (item.sampleCurtain != null) {
+      return ColorFiltered(colorFilter: filter, child: art);
+    }
+    final mask = decorColorMask(item);
+    if (mask == null) return art;
+    return RegionalDecorColor(
+      key: ValueKey(item.assetPath),
+      asset: item.assetPath!,
+      mask: mask,
+      filter: filter,
+      original: art,
+    );
   }
 }
 

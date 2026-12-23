@@ -32,7 +32,7 @@ void main() {
                     placements: {expensive: placement},
                     alternatives: [cheaper, wrongCategory],
                     roomWidth: 620,
-                    roomHeight: 250,
+                    roomHeight: 235,
                   ),
                 ),
               );
@@ -52,6 +52,7 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Aşılan tutar 2800 TL'), findsOneWidget);
     expect(find.textContaining('alanı aşıyor'), findsOneWidget);
+    expect(find.textContaining('Alan aşımı sürüyor.'), findsOneWidget);
     final apply = find.text('Öneriyi Uygula');
     await tester.ensureVisible(apply);
     await tester.tap(apply);

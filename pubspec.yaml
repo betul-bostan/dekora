@@ -71,6 +71,7 @@ flutter:
     - assets/event_selection/
     - assets/room_photo/sample_living_room.png
     - assets/editor/
+    - assets/editor/color_masks/
     - assets/editor/wedding_flowers/
     - assets/editor/kina_products/
     - assets/editor/wedding_products/

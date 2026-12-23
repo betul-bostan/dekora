@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +12,7 @@ import 'decor_item.dart';
 import 'design_store.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
+import 'regional_decor_color.dart';
 
 export '../app/customer_bottom_menu.dart' show SuggestionDestination;
 
@@ -56,6 +59,9 @@ class _DecorColorPageState extends State<DecorColorPage> {
   late double _opacity = widget.placement?.opacity ?? 1;
   late final _preview = EditorController()
     ..openDesign(widget.placements, widget.layerOrder);
+
+  bool get _canRecolor =>
+      widget.item == null || supportsDecorColor(widget.item!);
 
   void _update(int? tint, double opacity) {
     setState(() {
@@ -330,29 +336,12 @@ class _DecorColorPageState extends State<DecorColorPage> {
 
   Widget _productCard(double s) {
     final item = widget.item;
-    final isBurgundyCurtain =
-        _tint == catalogColors['Bordo'] &&
-        item?.sampleCurtain?.colorName != 'Bordo' &&
-        (item == null ||
-            item.sampleCurtain != null ||
-            item.catalogCategory == 'Fon Perde');
-    final Widget thumbnail;
-    if (item == null) {
-      thumbnail = Image.memory(
-        widget.background!.analysis.curtain!.cutout,
-        fit: BoxFit.contain,
-      );
-    } else if (item.sampleCurtain case final sample?) {
-      thumbnail = isBurgundyCurtain
-          ? Image.asset(item.assetPath!, fit: BoxFit.contain)
-          : Image.asset(sample.thumbnail, fit: BoxFit.cover);
-    } else if (item.product case final product?) {
-      thumbnail = Image.memory(product.png, fit: BoxFit.contain);
-    } else if (item.assetPath case final asset?) {
-      thumbnail = Image.asset(asset, fit: BoxFit.contain);
-    } else {
-      thumbnail = Icon(item.icon, size: 70 * s, color: _burgundy);
-    }
+    final thumbnail = item == null
+        ? Image.memory(
+            widget.background!.analysis.curtain!.cutout,
+            fit: BoxFit.contain,
+          )
+        : DecorArt(item: item, tint: _tint);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.all(color: const Color(0xffcbbfb1), width: 2 * s),
@@ -367,12 +356,7 @@ class _DecorColorPageState extends State<DecorColorPage> {
               child: SizedBox(
                 width: 210 * s,
                 height: 160 * s,
-                child: isBurgundyCurtain
-                    ? ColorFiltered(
-                        colorFilter: burgundyFabricFilter(item),
-                        child: thumbnail,
-                      )
-                    : thumbnail,
+                child: thumbnail,
               ),
             ),
             SizedBox(width: 31 * s),
@@ -446,7 +430,9 @@ class _DecorColorPageState extends State<DecorColorPage> {
       selected: selected,
       child: InkWell(
         borderRadius: BorderRadius.circular(24 * s),
-        onTap: () => _update(isOriginal ? null : color, _opacity),
+        onTap: _canRecolor
+            ? () => _update(isOriginal ? null : color, _opacity)
+            : null,
         child: Column(
           children: [
             Container(
@@ -508,7 +494,7 @@ class _DecorColorPageState extends State<DecorColorPage> {
           SizedBox(width: 19 * s),
           Flexible(
             child: Text(
-              'Bu renk için firma onayı gerekli.',
+              _canRecolor ? 'Bu renk için firma onayı gerekli.' : 'Bu üründe güvenilir bir bölge maskesi bulunamadı. Kaynak görsel korunur.',
               style: TextStyle(color: _burgundy, fontSize: 30 * s),
             ),
           ),
@@ -639,55 +625,47 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
       final widthExceeded = width != null && _combinedWidth(proposal) > width;
       final heightExceeded = height != null && (item.heightCm ?? 0) > height;
       if (!budgetExceeded && !widthExceeded && !heightExceeded) continue;
+      final currentTotal = knownTotal(proposal);
+      final currentWidth = _combinedWidth(proposal);
       final candidates =
           widget.alternatives.where((candidate) {
-            if (candidate == item ||
+            if (item.catalogCategory == null ||
                 candidate.catalogCategory != item.catalogCategory ||
                 proposal.containsKey(candidate) ||
-                candidate.unitPrice == null ||
-                item.catalogCategory == null ||
                 (candidate.product != null &&
                     candidate.product!.stock < placement.quantity)) {
               return false;
             }
-            if (budgetExceeded &&
-                (item.unitPrice == null ||
-                    candidate.unitPrice! >= item.unitPrice!)) {
-              return false;
+            final price = candidate.unitPrice;
+            if (budget != null) {
+              if (price == null || item.unitPrice == null) return false;
+              final nextTotal =
+                  currentTotal + (price - item.unitPrice!) * placement.quantity;
+              if (nextTotal > math.max(currentTotal, budget)) return false;
             }
-            if (budget != null &&
-                !budgetExceeded &&
-                knownTotal(proposal) +
-                        (candidate.unitPrice! - (item.unitPrice ?? 0)) *
-                            placement.quantity >
-                    budget) {
-              return false;
-            }
-            if (height != null &&
-                (candidate.heightCm == null || candidate.heightCm! > height)) {
-              return false;
-            }
+            final candidateWidth = candidate.widthCm;
             if (width != null) {
-              final candidateWidth = candidate.widthCm;
-              if (candidateWidth == null ||
-                  candidateWidth * placement.quantity > width) {
-                return false;
-              }
-              if (widthExceeded &&
-                  !heightExceeded &&
-                  (item.widthCm == null || candidateWidth >= item.widthCm!)) {
-                return false;
-              }
-              final projected =
-                  _combinedWidth(proposal) +
+              if (candidateWidth == null) return false;
+              final nextWidth =
+                  currentWidth +
                   (candidateWidth - (item.widthCm ?? 0)) * placement.quantity;
-              if (projected > width &&
-                  (!widthExceeded || projected > _combinedWidth(proposal))) {
+              if (nextWidth > math.max(currentWidth, width) ||
+                  candidateWidth * placement.quantity > width &&
+                      candidateWidth >= (item.widthCm ?? 0)) {
                 return false;
               }
             }
-            return true;
+            final candidateHeight = candidate.heightCm;
+            if (height != null &&
+                (candidateHeight == null ||
+                    candidateHeight > math.max(height, item.heightCm ?? 0))) {
+              return false;
+            }
+            return (budgetExceeded && price! < item.unitPrice!) ||
+                (widthExceeded && candidateWidth! < (item.widthCm ?? 0)) ||
+                (heightExceeded && candidateHeight! < item.heightCm!);
           }).toList()..sort((a, b) {
+            if (heightExceeded) return a.heightCm!.compareTo(b.heightCm!);
             if (widthExceeded && !budgetExceeded) {
               return a.widthCm!.compareTo(b.widthCm!);
             }
@@ -749,7 +727,7 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     final title = canApply
         ? '${changed.join(' · ')}\nÖnerilen toplam ${priceLabel(knownTotal(proposal))}. $remaining'
         : hasWarning
-        ? 'Bu koşullara uygun katalog alternatifi bulunamadı.'
+        ? 'Aynı kategoride, gereken adedi karşılayan ve diğer sınırları kötüleştirmeden aşımı azaltan ürün bulunamadı.'
         : incomplete
         ? 'Öneri için katalog ölçülerini ve bütçeyi kontrol edin.'
         : 'Mevcut düzen için değişiklik önerilmiyor.';
