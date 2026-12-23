@@ -17,6 +17,7 @@ const productCategories = [
   'Taht',
   'Diğer',
 ];
+const creamFabricTone = 0xfff2e6ce;
 const burgundyFabricTone = 0xff711723;
 
 const catalogColors = <String, int>{

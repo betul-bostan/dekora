@@ -411,7 +411,8 @@ class _DecorColorPageState extends State<DecorColorPage> {
 
   Widget _swatch(String name, double s) {
     final color = catalogColors[name]!;
-    final isOriginal = name == widget.item?.sampleCurtain?.colorName;
+    final isOriginal =
+        name != 'Krem' && name == widget.item?.sampleCurtain?.colorName;
     final sourceBurgundy =
         widget.item == null &&
         name == 'Bordo' &&
@@ -421,7 +422,7 @@ class _DecorColorPageState extends State<DecorColorPage> {
     final swatch = switch (name) {
       'Siyah' => const Color(0xff1c1c1d),
       'Bordo' => const Color(burgundyFabricTone),
-      'Krem' => const Color(0xffeee1c9),
+      'Krem' => const Color(creamFabricTone),
       'Pembe' => const Color(0xffe8aebc),
       _ => Color(color),
     };

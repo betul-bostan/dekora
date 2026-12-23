@@ -116,7 +116,7 @@ class RoomPreview extends StatelessWidget {
                         );
                         final tint = curtainTint;
                         final lightFabric = tint == catalogColors['Krem']
-                            ? const Color(0xffeee1c9)
+                            ? const Color(creamFabricTone)
                             : tint == catalogColors['Pembe']
                             ? const Color(0xfff1b7ca)
                             : null;
@@ -403,14 +403,17 @@ class DecorArt extends StatelessWidget {
       _ => Image.memory(item.product!.png, fit: BoxFit.contain),
     };
     if (color == null ||
-        color == catalogColors[item.sampleCurtain?.colorName]) {
+        (color != catalogColors['Krem'] &&
+            color == catalogColors[item.sampleCurtain?.colorName])) {
       return art;
     }
     final filter =
         color == catalogColors['Bordo'] &&
             (item.sampleCurtain != null || item.catalogCategory == 'Fon Perde')
         ? burgundyFabricFilter(item)
-        : _layerColor(Color(color));
+        : _layerColor(
+            Color(color == catalogColors['Krem'] ? creamFabricTone : color),
+          );
     if (item.sampleCurtain != null) {
       return ColorFiltered(colorFilter: filter, child: art);
     }
@@ -421,6 +424,7 @@ class DecorArt extends StatelessWidget {
       asset: item.assetPath!,
       mask: mask,
       target: switch (color) {
+        0xffeee0be => const Color(creamFabricTone),
         0xffffacc9 => const Color(0xffe8aebc),
         0xffae4062 => const Color(0xff711c34),
         _ => Color(color),
