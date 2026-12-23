@@ -6,6 +6,7 @@ from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
 import logging
+import time
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -24,12 +25,16 @@ LABELS = {
     "draped fabric": ("Perde", "Fon Perde"),
     "couch": ("Koltuk", "Diğer"),
     "sofa": ("Koltuk", "Diğer"),
+    "chair": ("Sandalye", "Diğer"),
+    "dining table": ("Masa", "Diğer"),
+    "potted plant": ("Saksı Bitkisi", "Diğer"),
     "flower arrangement": ("Çiçek Aranjmanı", "Çiçek"),
     "flowers": ("Çiçek", "Çiçek"),
     "flower": ("Çiçek", "Çiçek"),
 }
 CONFIDENCE = {
     "curtain": .18, "draped fabric": .18, "couch": .40, "sofa": .40,
+    "chair": .24, "dining table": .24, "potted plant": .28,
     "flower arrangement": .30, "flowers": .36, "flower": .40,
 }
 
@@ -61,7 +66,7 @@ def _detections(photo, yolo, yoloe):
     found = []
     for detector, name, options in (
         (yoloe, TEXT_WEIGHT.name, dict(conf=.12, imgsz=IMAGE_SIZE, retina_masks=True)),
-        (yolo, YOLO_WEIGHT_NAME, dict(conf=.40, imgsz=640)),
+        (yolo, YOLO_WEIGHT_NAME, dict(conf=.24, imgsz=768)),
     ):
         if detector is None:
             continue
@@ -88,7 +93,11 @@ def _detections(photo, yolo, yoloe):
                       and item.confidence >= CONFIDENCE[item.label]]
     supported = []
     for item in found:
-        if item.confidence >= CONFIDENCE[item.label]:
+        threshold = CONFIDENCE[item.label]
+        if item.model == TEXT_WEIGHT.name and item.label == "chair":
+            # Açık kelime profili ışıklı iskeletleri sandalye sanabiliyor.
+            threshold = .46
+        if item.confidence >= threshold:
             supported.append(item)
         elif item.label == "flower arrangement" and item.confidence >= .15:
             # Zayıf aranjman kutusunu ancak içinde iki ayrı güçlü çiçek
@@ -199,18 +208,40 @@ def _encode(image, format):
     return b64encode(buffer.getvalue()).decode("ascii")
 
 
-def extract_parts(source, box=None, yolo=None, yoloe=None):
+def _guided(photo, boxes):
+    width, height = photo.size
+    pixel_boxes = [[x1 * width, y1 * height, x2 * width, y2 * height]
+                   for x1, y1, x2, y2 in boxes]
+    combined = np.zeros((height, width), dtype=bool)
+    # Görünür ayrı kumaş parçaları tek ürün olarak birleştirilebilir.
+    # Her kutu için bir SAM maskesi seçilir; kutu dışında piksel eklenmez.
+    for bounds, (masks, scores) in zip(
+        pixel_boxes, _sam_masks(photo, [], input_boxes=[pixel_boxes]), strict=True
+    ):
+        x1, y1, x2, y2 = bounds
+        roi = np.s_[int(y1):int(np.ceil(y2)), int(x1):int(np.ceil(x2))]
+        options = []
+        for mask, score in zip(masks, scores, strict=True):
+            inside = mask[roi]
+            coverage = float(inside.mean())
+            containment = inside.sum() / max(1, mask.sum())
+            if score >= .65 and .012 < coverage <= .98 and containment >= .60:
+                # Benzer güvenli adaylar arasında küçük iç parça yerine,
+                # rehberi daha iyi kapsayan görünür nesneyi öne çıkar.
+                options.append((float(score) + .18 * coverage + .10 * containment, inside))
+        if not options:
+            return []
+        combined[roi] |= max(options, key=lambda option: option[0])[1]
+    return [(combined, None)] if combined.any() else []
+
+
+def extract_parts(source, boxes=None, yolo=None, yoloe=None):
+    started = time.perf_counter()
     with Image.open(BytesIO(source)) as raw:
         photo = ImageOps.exif_transpose(raw).convert("RGB")
     photo.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
     width, height = photo.size
-    if box is None:
-        accepted = _automatic(photo, yolo, yoloe)
-    else:
-        x1, y1, x2, y2 = box
-        masks, scores = next(_sam_masks(photo, input_boxes=[[[x1*width, y1*height, x2*width, y2*height]]]))
-        accepted = [(masks[index], None) for index in scores.argsort()[::-1]
-                    if .002 < masks[index].mean() < .80][:1]
+    accepted = _automatic(photo, yolo, yoloe) if boxes is None else _guided(photo, boxes)
     source_id = sha256(source).hexdigest()[:12]
     candidates = []
     for mask, detection in accepted:
@@ -223,7 +254,7 @@ def extract_parts(source, box=None, yolo=None, yoloe=None):
             "candidateId": f"{source_id}-{sha256(mask.tobytes()).hexdigest()[:16]}",
             "png": _encode(rgba, "PNG"),
             "bounds": [left/width, top/height, right/width, bottom/height],
-            "origin": "automatic" if box is None else "guided",
+            "origin": "automatic" if boxes is None else "guided",
         }
         if detection is not None:
             name, category = LABELS[detection.label]
@@ -234,8 +265,9 @@ def extract_parts(source, box=None, yolo=None, yoloe=None):
                 "model": detection.model,
             })
         candidates.append(candidate)
-    response = {"model": MODEL, "revision": REVISION, "candidates": candidates}
-    if box is None:
+    response = {"model": MODEL, "revision": REVISION, "candidates": candidates,
+                "elapsedSeconds": time.perf_counter() - started}
+    if boxes is None:
         # Flutter aynı EXIF/yön/ölçekle kutu ve maske konumlarını eşler.
         response.update(previewJpeg=_encode(photo, "JPEG"), analysisSize=[width, height])
     return response

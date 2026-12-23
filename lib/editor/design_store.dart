@@ -46,6 +46,10 @@ class SavedDesign {
             'scale': placement.scale,
             'z': z,
             if (item.product case final product?) 'product': product.toJson(),
+            if (item.cutoutPng case final cutout?) ...{
+              'cutoutPng': base64Encode(cutout),
+              'cutoutAspectRatio': item.imageAspectRatio!,
+            },
             'tint': ?placement.tint,
             'opacity': placement.opacity,
             'quantity': placement.quantity,
@@ -84,6 +88,30 @@ class SavedDesign {
       final DecorItem item;
       if (matches.isNotEmpty) {
         item = matches.single;
+      } else if (raw['cutoutPng'] case final String encoded) {
+        final id = raw['decorId'];
+        final aspect = raw['cutoutAspectRatio'];
+        if (id is! String ||
+            !RegExp(r'^photo-cutout-[a-f0-9]{12}-[a-f0-9]{16}$').hasMatch(id) ||
+            aspect is! num ||
+            !aspect.isFinite ||
+            aspect <= 0 ||
+            encoded.length > 4 * 1024 * 1024) {
+          throw const FormatException('Kesit kaydı geçersiz.');
+        }
+        final png = base64Decode(encoded);
+        if (png.length < 8 ||
+            png[0] != 137 ||
+            png[1] != 80 ||
+            png[2] != 78 ||
+            png[3] != 71) {
+          throw const FormatException('Kesit PNG biçiminde olmalı.');
+        }
+        item = DecorItem.photoCutout(
+          id.substring('photo-cutout-'.length),
+          png,
+          aspect.toDouble(),
+        );
       } else if (raw['product'] is Map<String, dynamic>) {
         item = DecorItem.catalog(
           CatalogProduct.fromJson(raw['product'] as Map<String, dynamic>),

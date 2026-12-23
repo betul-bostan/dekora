@@ -400,7 +400,10 @@ class DecorArt extends StatelessWidget {
         item.assetPath!,
         fit: BoxFit.contain,
       ),
-      _ => Image.memory(item.product!.png, fit: BoxFit.contain),
+      _ => Image.memory(
+        item.cutoutPng ?? item.product!.png,
+        fit: BoxFit.contain,
+      ),
     };
     if (color == null ||
         (color != catalogColors['Krem'] &&

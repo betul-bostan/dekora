@@ -24,12 +24,13 @@ SEGFORMER_ID = "nvidia/segformer-b0-finetuned-ade-512-512"
 SEGFORMER_REVISION = "489d5cd81a0b59fab9b7ea758d3548ebe99677da"
 YOLO_WEIGHT_NAME = "yolo11n.pt"
 SEGMENTATION_ALPHA = 0.42
-YOLO_CONFIDENCE = 0.20
+YOLO_CONFIDENCE = 0.18
+YOLO_LABEL_CONFIDENCE = {"couch": .20, "chair": .18, "dining table": .20, "potted plant": .24}
 YOLO_IOU = 0.70
 YOLO_IMAGE_SIZE = 768
 SURFACE_GRID_LONG_EDGE = 1024
 FURNITURE_LABELS = {"chair", "armchair", "sofa", "table", "seat", "stool", "ottoman"}
-SUPPORTED_YOLO_LABELS = {"couch", "chair", "dining table"}
+SUPPORTED_YOLO_LABELS = set(YOLO_LABEL_CONFIDENCE)
 SEGMENT_COLORS = {"wall": (177, 91, 111), "floor": (202, 154, 70)}
 SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG"}
 
@@ -358,6 +359,8 @@ class RoomAnalyzer:
                 class_id = int(box.cls.item())
                 if class_id not in self.supported_ids:
                     continue
+                if float(box.conf.item()) < YOLO_LABEL_CONFIDENCE[self.supported_ids[class_id]]:
+                    continue
                 detections.append(
                     {
                         "class_id": class_id,
@@ -418,6 +421,7 @@ class RoomAnalyzer:
             },
             "detection": {
                 "confidence_threshold": YOLO_CONFIDENCE,
+                "confidence_by_class": YOLO_LABEL_CONFIDENCE,
                 "iou_threshold": YOLO_IOU,
                 "inference_size": YOLO_IMAGE_SIZE,
                 "supported_classes_from_model_names": {

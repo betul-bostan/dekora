@@ -82,7 +82,11 @@ app.mount("/outputs", StaticFiles(directory=str(SERVICE_OUTPUT_DIR), check_dir=F
 
 
 @app.post("/extract-parts")
-async def sam_extract_parts(file: UploadFile = File(...), box: str | None = Form(None)):
+async def sam_extract_parts(
+    file: UploadFile = File(...),
+    box: str | None = Form(None),
+    boxes: str | None = Form(None),
+):
     try:
         if file.content_type not in ALLOWED_CONTENT_TYPES:
             raise HTTPException(415, detail="JPEG veya PNG seç.")
@@ -103,19 +107,23 @@ async def sam_extract_parts(file: UploadFile = File(...), box: str | None = Form
         raise HTTPException(413, detail="Fotoğraf çok büyük.") from None
     except OSError:
         raise HTTPException(422, detail="Fotoğraf okunamadı.") from None
-    rectangle = None
-    if box is not None:
+    rectangles = None
+    if box is not None or boxes is not None:
         try:
-            rectangle = json.loads(box)
-            x1, y1, x2, y2 = rectangle
-            if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+            if box is not None and boxes is not None:
                 raise ValueError
+            rectangles = json.loads(boxes) if boxes is not None else [json.loads(box)]
+            if not isinstance(rectangles, list) or not 1 <= len(rectangles) <= 5:
+                raise ValueError
+            for x1, y1, x2, y2 in rectangles:
+                if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+                    raise ValueError
         except (TypeError, ValueError):
             raise HTTPException(422, detail="Kesit alanı geçersiz.") from None
     try:
         async with state.analysis_lock:
             return await run_in_threadpool(
-                extract_parts, source, rectangle,
+                extract_parts, source, rectangles,
                 state.analyzer.yolo_model if state.analyzer else None,
                 state.curtain.model if state.curtain else None,
             )

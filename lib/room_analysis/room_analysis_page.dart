@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../app/customer_bottom_menu.dart';
+import 'guided_cutout_dialog.dart';
 import 'room_analysis_client.dart';
 
 class RoomAnalysisPage extends StatefulWidget {
@@ -32,6 +33,35 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
   Future<void> _correctResult() async {
     final all = widget.analysis.detections;
     final kept = _analysis.detections.toSet();
+    final cutouts = _analysis.cutouts.toList();
+    var keepCurtain = _analysis.curtain != null;
+    Future<void> guide(
+      BuildContext context,
+      StateSetter update, [
+      int? index,
+    ]) async {
+      final base = widget.serviceBase;
+      if (base == null) return;
+      final result = await showDialog<RoomCutout>(
+        context: context,
+        builder: (_) => GuidedCutoutDialog(
+          analysis: _analysis,
+          serviceBase: base,
+          initialBox: index == null ? null : cutouts[index].bounds,
+        ),
+      );
+      if (!context.mounted || result == null) return;
+      update(() {
+        if (index == null) {
+          if (!cutouts.any((part) => part.id == result.id)) cutouts.add(result);
+        } else if (!cutouts.asMap().entries.any(
+          (entry) => entry.key != index && entry.value.id == result.id,
+        )) {
+          cutouts[index] = result;
+        }
+      });
+    }
+
     final result = await showDialog<Set<RoomDetection>>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -50,6 +80,30 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                     () => value == true ? kept.add(box) : kept.remove(box),
                   ),
                 ),
+              if (widget.analysis.curtain != null)
+                CheckboxListTile(
+                  title: const Text('Otomatik perde'),
+                  value: keepCurtain,
+                  onChanged: (value) =>
+                      update(() => keepCurtain = value == true),
+                ),
+              for (final (index, part) in cutouts.indexed)
+                ListTile(
+                  leading: Image.memory(part.png, width: 35, height: 35),
+                  title: Text('Seçili kesit ${index + 1}'),
+                  onTap: () => guide(context, update, index),
+                  trailing: IconButton(
+                    tooltip: 'Kesiti kaldır',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => update(() => cutouts.removeAt(index)),
+                  ),
+                ),
+              OutlinedButton(
+                onPressed: widget.serviceBase == null || cutouts.length >= 12
+                    ? null
+                    : () => guide(context, update),
+                child: const Text('Parça Ekle'),
+              ),
             ],
           ),
           actions: [
@@ -69,6 +123,8 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
       setState(
         () => _analysis = widget.analysis.withDetections(
           all.where(result.contains).toList(),
+          correctedCutouts: cutouts,
+          keepCurtain: keepCurtain,
         ),
       );
     }
@@ -605,10 +661,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
           SizedBox(
             height: 68 * s,
             child: OutlinedButton(
-              onPressed:
-                  widget.analysis.detections.isEmpty || _preparingBackground
-                  ? null
-                  : _correctResult,
+              onPressed: _preparingBackground ? null : _correctResult,
               style: OutlinedButton.styleFrom(
                 foregroundColor: _burgundy,
                 side: BorderSide(color: _burgundy, width: 1.8 * s),

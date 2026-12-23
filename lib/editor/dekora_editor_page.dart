@@ -292,6 +292,15 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
         ...DecorItem.sampleCurtains,
         ...DecorItem.values.where((item) => item.sampleCurtain == null),
       ],
+      if (_roomBackground case final room?)
+        for (final cutout in room.analysis.cutouts)
+          DecorItem.photoCutout(
+            cutout.id,
+            cutout.png,
+            cutout.bounds.width *
+                room.analysis.size.aspectRatio /
+                cutout.bounds.height,
+          ),
       ...products.map(DecorItem.catalog),
     ];
   }
@@ -1215,6 +1224,8 @@ class _CatalogCard extends StatelessWidget {
       picture = Image.asset(sample.thumbnail, fit: BoxFit.cover);
     } else if (product != null) {
       picture = Image.memory(product.png, fit: BoxFit.contain, cacheWidth: 280);
+    } else if (item.cutoutPng case final png?) {
+      picture = Image.memory(png, fit: BoxFit.contain, cacheWidth: 280);
     } else if (item.assetPath case final path?) {
       picture = Image.asset(path, fit: BoxFit.contain, cacheWidth: 280);
     } else {

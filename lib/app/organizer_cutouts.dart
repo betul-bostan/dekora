@@ -4,8 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
-import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../editor/catalog_product.dart';
@@ -570,6 +568,7 @@ class _PartsPageState extends State<_PartsPage> {
   int? _refine;
   Offset? _start;
   Rect? _box;
+  final _extraBoxes = <Rect>[];
 
   @override
   void initState() {
@@ -601,11 +600,11 @@ class _PartsPageState extends State<_PartsPage> {
 
   Future<void> _extract({Rect? box}) async {
     if (_loading) return;
+    final guided = box != null || _extraBoxes.isNotEmpty;
     setState(() {
       _loading = true;
       _error = null;
     });
-    final client = http.Client();
     try {
       final base = parseRoomAnalysisUrl(
         const String.fromEnvironment('ROOM_ANALYSIS_URL'),
@@ -613,41 +612,11 @@ class _PartsPageState extends State<_PartsPage> {
       if (base == null) {
         throw const FormatException('Yerel analiz servisi adresi eksik.');
       }
-      final isPng = widget.source.first == 137;
-      final request = http.MultipartRequest(
-        'POST',
-        base.resolve('/extract-parts'),
+      final data = await extractPhotoParts(
+        base,
+        widget.source,
+        boxes: [..._extraBoxes, ?box],
       );
-      // Multipart dosya biçimi sunucunun JPEG/PNG doğrulamasıyla aynı olmalı.
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          widget.source,
-          filename: isPng ? 'organization.png' : 'organization.jpg',
-          contentType: MediaType('image', isPng ? 'png' : 'jpeg'),
-        ),
-      );
-      if (box != null) {
-        request.fields['box'] = jsonEncode([
-          box.left,
-          box.top,
-          box.right,
-          box.bottom,
-        ]);
-      }
-      final response = await client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(minutes: 3));
-      final data =
-          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      if (response.statusCode != 200) {
-        throw FormatException(
-          data['detail'] is String
-              ? data['detail'] as String
-              : 'SAM kesiti hazırlanamadı.',
-        );
-      }
       final rows = (data['candidates'] as List).cast<Map<String, dynamic>>();
       final results = [
         for (final (index, row) in rows.indexed) _Part(row, index),
@@ -656,22 +625,22 @@ class _PartsPageState extends State<_PartsPage> {
       final size = data['analysisSize'];
       if (!mounted) return;
       setState(() {
-        if (box == null &&
-            preview is String &&
-            size is List &&
-            size.length == 2) {
+        if (!guided && preview is String && size is List && size.length == 2) {
           // Servis kutuları EXIF sonrası fotoğrafın koordinatlarındadır.
           _analysisPreview = base64Decode(preview);
           _aspect = (size[0] as num) / (size[1] as num);
         }
         if (results.isEmpty) {
           _error = 'Uygun kesit bulunamadı. Parça Ekle ile seçim yapabilir veya fotoğrafı değiştirebilirsin.';
-        } else if (box == null) {
+        } else if (!guided) {
           _parts = results;
         } else if (_refine case final index?) {
           _parts[index]
             ..png = results.first.png
-            ..bounds = results.first.bounds;
+            ..bounds = results.first.bounds
+            ..name = null
+            ..detectedClass = null
+            ..included = false;
         } else {
           final part = results.first;
           if (_parts.any(
@@ -685,17 +654,19 @@ class _PartsPageState extends State<_PartsPage> {
         _drawing = false;
         _refine = null;
         _box = null;
+        _extraBoxes.clear();
       });
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error = error is FormatException
-              ? error.message
-              : 'Mac’teki SAM servisine ulaşılamadı.',
+          () => _error = switch (error) {
+            RoomAnalysisException(:final message) => message,
+            FormatException(:final message) => message,
+            _ => 'Mac’teki SAM servisine ulaşılamadı.',
+          },
         );
       }
     } finally {
-      client.close();
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -837,6 +808,7 @@ class _PartsPageState extends State<_PartsPage> {
                       _drawing = true;
                       _refine = index;
                       _box = part.bounds;
+                      _extraBoxes.clear();
                     }),
               style: OutlinedButton.styleFrom(
                 foregroundColor: _burgundy,
@@ -931,7 +903,7 @@ class _PartsPageState extends State<_PartsPage> {
                           ),
                         ),
                       ),
-                  if (_box case final box?)
+                  for (final box in [..._extraBoxes, ?_box])
                     Positioned.fromRect(
                       rect: screen(box),
                       child: DecoratedBox(
@@ -950,10 +922,27 @@ class _PartsPageState extends State<_PartsPage> {
       if (_error case final error?)
         Padding(padding: const EdgeInsets.all(8), child: Text(error)),
       if (_drawing) ...[
-        const Text('Parçanın iki köşesi arasında sürükle.'),
+        const Text(
+          'Parçanın iki köşesi arasında sürükle. Yan ve alt parçalar için ek alan çizebilirsin.',
+        ),
+        TextButton(
+          onPressed:
+              _loading ||
+                  _extraBoxes.length >= 4 ||
+                  (_box?.width ?? 0) < .02 ||
+                  (_box?.height ?? 0) < .02
+              ? null
+              : () => setState(() {
+                  _extraBoxes.add(_box!);
+                  _box = null;
+                }),
+          child: Text('Alan Ekle (${_extraBoxes.length}/4)'),
+        ),
         FilledButton(
           onPressed:
-              _loading || (_box?.width ?? 0) < .02 || (_box?.height ?? 0) < .02
+              _loading ||
+                  (_extraBoxes.isEmpty && _box == null) ||
+                  (_box != null && (_box!.width < .02 || _box!.height < .02))
               ? null
               : () => _extract(box: _box),
           child: const Text('SAM ile Kesiti Bul'),
@@ -970,6 +959,7 @@ class _PartsPageState extends State<_PartsPage> {
                         _drawing = true;
                         _refine = null;
                         _box = null;
+                        _extraBoxes.clear();
                       }),
                 icon: const Icon(Icons.add),
                 label: const Text('Parça Ekle'),

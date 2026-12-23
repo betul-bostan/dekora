@@ -19,6 +19,76 @@ class RoomDetection {
   final Rect bounds;
 }
 
+class RoomCutout {
+  const RoomCutout(this.id, this.bounds, this.png);
+
+  final String id;
+  final Rect bounds;
+  final Uint8List png;
+
+  factory RoomCutout.fromJson(Map<String, dynamic> row) {
+    final bounds = (row['bounds'] as List).cast<num>();
+    return RoomCutout(
+      row['candidateId'] as String,
+      Rect.fromLTRB(
+        bounds[0].toDouble(),
+        bounds[1].toDouble(),
+        bounds[2].toDouble(),
+        bounds[3].toDouble(),
+      ),
+      base64Decode(row['png'] as String),
+    );
+  }
+}
+
+Future<Map<String, dynamic>> extractPhotoParts(
+  Uri base,
+  Uint8List image, {
+  List<Rect> boxes = const [],
+}) async {
+  final client = http.Client();
+  try {
+    final isPng = image.first == 137;
+    final request = http.MultipartRequest(
+      'POST',
+      base.resolve('/extract-parts'),
+    );
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        image,
+        filename: isPng ? 'photo.png' : 'photo.jpg',
+        contentType: MediaType('image', isPng ? 'png' : 'jpeg'),
+      ),
+    );
+    if (boxes.isNotEmpty) {
+      request.fields['boxes'] = jsonEncode([
+        for (final box in boxes) [box.left, box.top, box.right, box.bottom],
+      ]);
+    }
+    final response = await client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(minutes: 4));
+    final result =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw RoomAnalysisException(
+        result['detail'] is String
+            ? result['detail'] as String
+            : 'SAM kesiti hazırlanamadı.',
+      );
+    }
+    return result;
+  } on TimeoutException {
+    throw const RoomAnalysisException('SAM işlemi zaman aşımına uğradı.');
+  } on http.ClientException {
+    throw const RoomAnalysisException('Mac’teki SAM servisine ulaşılamadı.');
+  } finally {
+    client.close();
+  }
+}
+
 class RoomCurtain {
   const RoomCurtain(
     this.bounds,
@@ -58,6 +128,7 @@ class RoomAnalysis {
     required this.detections,
     this.curtain,
     this.curtainStatus,
+    this.cutouts = const [],
   });
 
   final String analysisId;
@@ -68,16 +139,22 @@ class RoomAnalysis {
   final List<RoomDetection> detections;
   final RoomCurtain? curtain;
   final String? curtainStatus;
+  final List<RoomCutout> cutouts;
 
-  RoomAnalysis withDetections(List<RoomDetection> corrected) => RoomAnalysis(
+  RoomAnalysis withDetections(
+    List<RoomDetection> corrected, {
+    List<RoomCutout>? correctedCutouts,
+    bool keepCurtain = true,
+  }) => RoomAnalysis(
     analysisId: analysisId,
     size: size,
     photo: photo,
     wallMask: wallMask,
     floorMask: floorMask,
     detections: List.unmodifiable(corrected),
-    curtain: curtain,
+    curtain: keepCurtain ? curtain : null,
     curtainStatus: curtainStatus,
+    cutouts: List.unmodifiable(correctedCutouts ?? cutouts),
   );
 }
 
@@ -227,6 +304,7 @@ Future<RoomAnalysis> _sendAnalysis(
       'couch' => 'Koltuk',
       'chair' => 'Sandalye',
       'dining table' => 'Masa',
+      'potted plant' => 'Saksı Bitkisi',
       final String name => name,
       _ => throw const FormatException('Geçersiz eşya sınıfı.'),
     };
