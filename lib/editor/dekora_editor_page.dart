@@ -260,12 +260,45 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _controller.clear();
   }
 
+  List<DecorItem> _availableProducts() {
+    final products = widget.products.where(
+      (p) =>
+          (p.event == _event || _event == null) && p.stock > 0 && p.available,
+    );
+    return [
+      if (_event == 'Kına') ...[
+        ...DecorItem.kinaProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Düğün') ...[
+        ...DecorItem.weddingProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Söz / Nişan') ...[
+        ...DecorItem.engagementProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Bride') ...[
+        ...DecorItem.brideProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Doğum Günü') ...[
+        ...DecorItem.birthdayProducts,
+        DecorItem.goldenPanel,
+      ] else if (_event == 'Cinsiyet Partisi') ...[
+        ...DecorItem.genderRevealProducts,
+        DecorItem.goldenPanel,
+      ] else ...[
+        ...DecorItem.sampleCurtains,
+        ...DecorItem.values.where((item) => item.sampleCurtain == null),
+      ],
+      ...products.map(DecorItem.catalog),
+    ];
+  }
+
   Future<void> _suggestions() async {
     final result = await Navigator.of(context)
         .push<Map<DecorItem, DecorPlacement>>(
           MaterialPageRoute(
             builder: (_) => DesignSuggestionsPage(
               placements: _controller.placements,
+              alternatives: _event == null ? const [] : _availableProducts(),
               layerOrder: _controller.layerOrder,
               background: _roomBackground,
               curtainTint: _photoCurtainTint,
@@ -384,35 +417,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final products = widget.products.where(
-      (p) =>
-          (p.event == _event || _event == null) && p.stock > 0 && p.available,
-    );
-    final available = [
-      if (_event == 'Kına') ...[
-        ...DecorItem.kinaProducts,
-        DecorItem.goldenPanel,
-      ] else if (_event == 'Düğün') ...[
-        ...DecorItem.weddingProducts,
-        DecorItem.goldenPanel,
-      ] else if (_event == 'Söz / Nişan') ...[
-        ...DecorItem.engagementProducts,
-        DecorItem.goldenPanel,
-      ] else if (_event == 'Bride') ...[
-        ...DecorItem.brideProducts,
-        DecorItem.goldenPanel,
-      ] else if (_event == 'Doğum Günü') ...[
-        ...DecorItem.birthdayProducts,
-        DecorItem.goldenPanel,
-      ] else if (_event == 'Cinsiyet Partisi') ...[
-        ...DecorItem.genderRevealProducts,
-        DecorItem.goldenPanel,
-      ] else ...[
-        ...DecorItem.sampleCurtains,
-        ...DecorItem.values.where((item) => item.sampleCurtain == null),
-      ],
-      ...products.map(DecorItem.catalog),
-    ];
+    final available = _availableProducts();
     final category =
         _catalogCategory ?? (widget.deliveryStore != null ? 'Fon Perde' : null);
     final selected = _controller.selectedItem;

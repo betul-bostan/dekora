@@ -285,7 +285,7 @@ class _PositionedDecor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = bounds.size;
-    Widget art = _DecorArt(item: item, tint: placement.tint);
+    Widget art = DecorArt(item: item, tint: placement.tint);
     if (placement.opacity != 1) {
       art = Opacity(opacity: placement.opacity, child: art);
     }
@@ -346,8 +346,8 @@ class _PositionedDecor extends StatelessWidget {
   }
 }
 
-class _DecorArt extends StatelessWidget {
-  const _DecorArt({required this.item, required this.tint});
+class DecorArt extends StatelessWidget {
+  const DecorArt({required this.item, required this.tint, super.key});
 
   final DecorItem item;
   final int? tint;
@@ -394,19 +394,19 @@ class _DecorArt extends StatelessWidget {
         fit: BoxFit.contain,
         semanticLabel: 'Altın kabartmalı pano, şeffaf fotoğraf kesiti',
       ),
-      _ when item.assetPath != null =>
-        Image.asset(item.assetPath!, fit: BoxFit.contain),
+      _ when item.assetPath != null => Image.asset(
+        item.assetPath!,
+        fit: BoxFit.contain,
+      ),
       _ => Image.memory(item.product!.png, fit: BoxFit.contain),
     };
     if (color == catalogColors['Bordo'] &&
         item.sampleCurtain?.colorName != 'Bordo' &&
         (item.sampleCurtain != null || item.catalogCategory == 'Fon Perde')) {
-      return ColorFiltered(
-        colorFilter: burgundyFabricFilter(item),
-        child: art,
-      );
+      return ColorFiltered(colorFilter: burgundyFabricFilter(item), child: art);
     }
-    if (color == null || color == catalogColors[item.sampleCurtain?.colorName]) {
+    if (color == null ||
+        color == catalogColors[item.sampleCurtain?.colorName]) {
       return art;
     }
     return ColorFiltered(colorFilter: _layerColor(Color(color)), child: art);
@@ -431,7 +431,11 @@ ColorFilter burgundyFabricFilter(DecorItem? item) {
     ...channel(tone.r),
     ...channel(tone.g),
     ...channel(tone.b),
-    0, 0, 0, 1, 0,
+    0,
+    0,
+    0,
+    1,
+    0,
   ]);
 }
 
@@ -474,10 +478,7 @@ ColorFilter _photoCurtainColor(RoomCurtain curtain, int tint) {
   final shadows = math.max(1, curtain.midtone - curtain.shadow);
   final gain = math.min(
     .015,
-    math.min(
-      .46 / (highlights + shadows),
-      (peak - center) / highlights,
-    ),
+    math.min(.46 / (highlights + shadows), (peak - center) / highlights),
   );
   List<double> channel(double target) => [
     .2126 * target * gain,

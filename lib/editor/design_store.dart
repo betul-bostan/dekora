@@ -26,11 +26,7 @@ class SavedDesign {
   final Uint8List? previewPng;
 
   Iterable<DecorItem> get _storedOrder => layerOrder.where(
-    (item) =>
-        (item.product == null &&
-            item.assetCategory == null &&
-            !DecorItem.weddingFlowers.contains(item)) ||
-        placements.containsKey(item),
+    (item) => DecorItem.values.contains(item) || placements.containsKey(item),
   );
 
   Map<String, Object> toJson() => {
@@ -136,15 +132,24 @@ class SavedDesign {
       for (final item in [...DecorItem.values, ...placements.keys])
         item.name: item,
     };
+    final legacySamples = DecorItem.sampleCurtains
+        .map((item) => item.name)
+        .toSet();
     if (orderNames is! List ||
-        orderNames.length != known.length ||
+        !known.keys.every(orderNames.contains) ||
         orderNames.toSet().length != orderNames.length ||
-        orderNames.any((name) => !known.containsKey(name))) {
+        orderNames.any(
+          (name) => !known.containsKey(name) && !legacySamples.contains(name),
+        )) {
       throw const FormatException('Katman sırası geçersiz.');
     }
-    final order = orderNames.map((name) => known[name]!).toList();
+    final order = orderNames
+        .where(known.containsKey)
+        .map((name) => known[name]!)
+        .toList();
     for (final entry in byLayer.entries) {
-      if (entry.key >= order.length || order[entry.key] != entry.value) {
+      if (entry.key >= orderNames.length ||
+          orderNames[entry.key] != entry.value.name) {
         throw const FormatException('Ürün katmanı kayıt sırasıyla eşleşmiyor.');
       }
     }

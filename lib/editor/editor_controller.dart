@@ -170,14 +170,16 @@ class EditorController extends ChangeNotifier {
     _placements
       ..clear()
       ..addAll(proposal);
+    _layerOrder = {...proposal.keys, ..._layerOrder}.toList();
     if (!_placements.containsKey(_selectedItem)) _selectedItem = null;
     notifyListeners();
   }
 
   void select(DecorItem? item) {
     if (_selectedItem == item ||
-        (item != null && !_placements.containsKey(item)))
+        (item != null && !_placements.containsKey(item))) {
       return;
+    }
     _selectedItem = item;
     notifyListeners();
   }

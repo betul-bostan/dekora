@@ -522,6 +522,7 @@ class DesignSuggestionsPage extends StatefulWidget {
   const DesignSuggestionsPage({
     required this.placements,
     this.layerOrder = const [],
+    this.alternatives = const [],
     this.background,
     this.curtainTint,
     this.roomWidth,
@@ -533,6 +534,7 @@ class DesignSuggestionsPage extends StatefulWidget {
   });
   final Map<DecorItem, DecorPlacement> placements;
   final List<DecorItem> layerOrder;
+  final List<DecorItem> alternatives;
   final RoomDesignBackground? background;
   final int? curtainTint;
   final double? roomWidth;
@@ -617,42 +619,104 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
     ];
     final incomplete =
         width == null || height == null || missingMeasures.isNotEmpty;
-    final proposal = Map.of(items);
+    var proposal = {
+      for (final item in {...widget.layerOrder, ...items.keys})
+        item: ?items[item],
+    };
     final changed = <String>[];
-    if (height != null) {
-      for (final item in items.keys.where(
-        (item) => (item.heightCm ?? 0) > height,
-      )) {
-        proposal.remove(item);
-        changed.add(item.label);
-      }
-    }
-    while ((width != null && _combinedWidth(proposal) > width) ||
-        (budget != null && knownTotal(proposal) > budget)) {
-      final economical = budget != null && knownTotal(proposal) > budget;
-      num contribution(DecorItem item) =>
-          economical ? item.unitPrice ?? 0 : item.widthCm ?? 0;
+    final invalid = [
+      if (budgetText.isNotEmpty && budget == null)
+        'Geçerli bir TL bütçesi girin.',
+      if (_width.text.trim().isNotEmpty && width == null)
+        'Genişliği pozitif cm olarak girin.',
+      if (_height.text.trim().isNotEmpty && height == null)
+        'Yüksekliği pozitif cm olarak girin.',
+    ];
+    for (final item in proposal.keys.toList()) {
+      if (invalid.isNotEmpty) break;
+      final placement = proposal[item]!;
+      final budgetExceeded = budget != null && knownTotal(proposal) > budget;
+      final widthExceeded = width != null && _combinedWidth(proposal) > width;
+      final heightExceeded = height != null && (item.heightCm ?? 0) > height;
+      if (!budgetExceeded && !widthExceeded && !heightExceeded) continue;
       final candidates =
-          proposal.keys.where((item) => contribution(item) > 0).toList()
-            ..sort((a, b) => contribution(b).compareTo(contribution(a)));
-      if (candidates.isEmpty) break;
-      final item = candidates.first;
-      final entry = proposal[item]!;
-      changed.add(item.label);
-      if (entry.quantity == 1) {
-        proposal.remove(item);
-      } else {
-        proposal[item] = entry.copyWith(quantity: entry.quantity - 1);
-      }
+          widget.alternatives.where((candidate) {
+            if (candidate == item ||
+                candidate.catalogCategory != item.catalogCategory ||
+                proposal.containsKey(candidate) ||
+                candidate.unitPrice == null ||
+                item.catalogCategory == null ||
+                (candidate.product != null &&
+                    candidate.product!.stock < placement.quantity)) {
+              return false;
+            }
+            if (budgetExceeded &&
+                (item.unitPrice == null ||
+                    candidate.unitPrice! >= item.unitPrice!)) {
+              return false;
+            }
+            if (budget != null &&
+                !budgetExceeded &&
+                knownTotal(proposal) +
+                        (candidate.unitPrice! - (item.unitPrice ?? 0)) *
+                            placement.quantity >
+                    budget) {
+              return false;
+            }
+            if (height != null &&
+                (candidate.heightCm == null || candidate.heightCm! > height)) {
+              return false;
+            }
+            if (width != null) {
+              final candidateWidth = candidate.widthCm;
+              if (candidateWidth == null ||
+                  candidateWidth * placement.quantity > width) {
+                return false;
+              }
+              if (widthExceeded &&
+                  !heightExceeded &&
+                  (item.widthCm == null || candidateWidth >= item.widthCm!)) {
+                return false;
+              }
+              final projected =
+                  _combinedWidth(proposal) +
+                  (candidateWidth - (item.widthCm ?? 0)) * placement.quantity;
+              if (projected > width &&
+                  (!widthExceeded || projected > _combinedWidth(proposal))) {
+                return false;
+              }
+            }
+            return true;
+          }).toList()..sort((a, b) {
+            if (widthExceeded && !budgetExceeded) {
+              return a.widthCm!.compareTo(b.widthCm!);
+            }
+            return a.unitPrice!.compareTo(b.unitPrice!);
+          });
+      if (candidates.isEmpty) continue;
+      final replacement = candidates.first;
+      proposal = {
+        for (final entry in proposal.entries)
+          (entry.key == item ? replacement : entry.key): entry.value,
+      };
+      changed.add('${item.label} → ${replacement.label}');
     }
     final tooWide = width != null && knownWidth > width;
     final overBudget = budget != null && total > budget;
     final hasWarning = tooWide || knownTooHigh || overBudget;
     final warnings = [
+      ...invalid,
       if (overBudget)
         hasEstimates
             ? 'Tahmini toplam bütçeyi aşıyor.'
             : 'Bilinen fiyatlar bütçeyi aşıyor.',
+      if (overBudget) 'Aşılan tutar ${priceLabel(total - budget)}.',
+      if (width != null || height != null)
+        for (final row in items.entries)
+          if ((width != null &&
+                  (row.key.widthCm ?? 0) * row.value.quantity > width) ||
+              (height != null && (row.key.heightCm ?? 0) > height))
+            '${row.key.label} girilen ölçülere sığmıyor.',
       if (tooWide)
         '${hasEstimatedDimensions ? 'Yaklaşık toplam' : 'Toplam'} genişlik ${_meters(knownWidth)} m, alanı aşıyor.',
       if (knownTooHigh)
@@ -673,14 +737,23 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
         proposalWidth > 0 &&
         proposal.keys.every((item) => item.widthCm != null);
     final canApply = changed.isNotEmpty;
+    final remainingBudget = budget != null && knownTotal(proposal) > budget;
+    final remainingArea =
+        (width != null && proposalWidth > width) ||
+        (height != null &&
+            proposal.keys.any((item) => (item.heightCm ?? 0) > height));
+    final remaining = [
+      if (remainingBudget) 'Bütçe aşımı sürüyor.',
+      if (remainingArea) 'Alan aşımı sürüyor.',
+    ].join(' ');
     final title = canApply
-        ? completeProposalWidth && tooWide
-              ? 'Yan ürünleri azaltarak ${_meters(proposalWidth)} m genişliğe uyarlayın.'
-              : 'Ürünleri veya adetlerini azaltın.'
+        ? '${changed.join(' · ')}\nÖnerilen toplam ${priceLabel(knownTotal(proposal))}. $remaining'
+        : hasWarning
+        ? 'Bu koşullara uygun katalog alternatifi bulunamadı.'
         : incomplete
-        ? 'Öneri için kayıtlı ölçüleri ve bütçeyi kontrol edin.'
+        ? 'Öneri için katalog ölçülerini ve bütçeyi kontrol edin.'
         : 'Mevcut düzen için değişiklik önerilmiyor.';
-    _proposedScene.openDesign(proposal, _currentScene.layerOrder);
+    _proposedScene.openDesign(proposal, proposal.keys.toList());
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -1463,7 +1536,7 @@ class DesignSummaryPage extends StatelessWidget {
                 children: [
                   for (final (index, row) in rows.indexed) ...[
                     if (index > 0) Divider(height: 1.5 * s, color: _line),
-                    _row(row.key, row.value.quantity, s),
+                    _row(row.key, row.value, s),
                   ],
                 ],
               ),
@@ -1471,26 +1544,29 @@ class DesignSummaryPage extends StatelessWidget {
     );
   }
 
-  Widget _row(DecorItem item, int quantity, double s) {
+  Widget _row(DecorItem item, DecorPlacement placement, double s) {
+    final quantity = placement.quantity;
+    final tint = placement.tint;
+    final color = tint == null
+        ? item.sampleCurtain?.colorName ?? 'Kaynak renk'
+        : catalogColors.entries
+                  .where((entry) => entry.value == tint)
+                  .map((entry) => entry.key)
+                  .firstOrNull ??
+              'Seçili renk';
+    final dimensions = item.widthCm != null && item.heightCm != null
+        ? '\n${item.hasEstimatedDimensions ? 'Yaklaşık ' : ''}${item.widthCm!.toStringAsFixed(1)} × ${item.heightCm!.toStringAsFixed(1)} cm'
+        : '';
     final unitPrice = item.unitPrice;
     final unitLabel = switch (unitPrice) {
       null => 'Fiyat bilinmiyor',
       final price when item.hasEstimatedPrice => 'Tahmini ${_price(price)}',
       final price => _price(price),
     };
-    final thumbnail = item.sampleCurtain?.thumbnail ?? item.assetPath;
-    final product = item.product;
-    final Widget image;
-    if (product != null) {
-      image = Image.memory(product.png, fit: BoxFit.contain);
-    } else if (thumbnail != null) {
-      image = Image.asset(
-        thumbnail,
-        fit: item.sampleCurtain != null ? BoxFit.cover : BoxFit.contain,
-      );
-    } else {
-      image = Icon(item.icon, size: 46 * s, color: _gold);
-    }
+    final image = Opacity(
+      opacity: placement.opacity,
+      child: DecorArt(item: item, tint: tint),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6 * s),
       child: Row(
@@ -1505,7 +1581,10 @@ class DesignSummaryPage extends StatelessWidget {
           SizedBox(width: 20 * s),
           Expanded(
             flex: 39,
-            child: Text(item.label, style: _serif(28 * s, color: _ink)),
+            child: Text(
+              '${item.label}\n$color · %${(placement.scale * 100).round()}$dimensions',
+              style: _serif(28 * s, color: _ink),
+            ),
           ),
           SizedBox(width: 10 * s),
           Expanded(
