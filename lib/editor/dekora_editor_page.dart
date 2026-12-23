@@ -273,7 +273,6 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     return [
       if (_event == 'Kına') ...[
         ...DecorItem.kinaProducts,
-        DecorItem.goldenPanel,
       ] else if (_event == 'Düğün') ...[
         ...DecorItem.weddingProducts,
         DecorItem.goldenPanel,
@@ -423,8 +422,17 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   @override
   Widget build(BuildContext context) {
     final available = _availableProducts();
-    final category =
-        _catalogCategory ?? (widget.deliveryStore != null ? 'Fon Perde' : null);
+    final categories = productCategories
+        .where(
+          (category) =>
+              _event != 'Kına' ||
+              category != 'Diğer' ||
+              available.any((item) => _categoryOf(item) == category),
+        )
+        .toList();
+    final category = categories.contains(_catalogCategory)
+        ? _catalogCategory
+        : (widget.deliveryStore != null ? 'Fon Perde' : null);
     final selected = _controller.selectedItem;
     final page = AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -519,7 +527,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                         SizedBox(height: 34 * s),
                         _scene(s),
                         SizedBox(height: 37 * s),
-                        _categories(s, category),
+                        _categories(s, category, categories),
                         SizedBox(height: 39 * s),
                         _products(
                           s,
@@ -886,74 +894,75 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _ => item.catalogCategory ?? 'Diğer',
   };
 
-  Widget _categories(double s, String? current) => SizedBox(
-    height: 112 * s,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(horizontal: 20 * s),
-      itemCount: productCategories.length,
-      separatorBuilder: (_, _) => SizedBox(width: 11 * s),
-      itemBuilder: (context, index) {
-        final category = productCategories[index];
-        final active = (current ?? 'Fon Perde') == category;
-        const icons = [
-          Icons.curtains_outlined,
-          Icons.local_florist_outlined,
-          Icons.celebration_outlined,
-          Icons.lightbulb_outline,
-          Icons.chair_alt_outlined,
-          Icons.view_agenda_outlined,
-        ];
-        return SizedBox(
-          width: (index == 0 ? 194 : 144) * s,
-          child: Semantics(
-            selected: active,
-            child: FilledButton(
-              onPressed: () => setState(() => _catalogCategory = category),
-              style: FilledButton.styleFrom(
-                foregroundColor: active ? _editorCream : _editorBurgundy,
-                backgroundColor: active ? _editorBurgundy : _editorCream,
-                padding: EdgeInsets.symmetric(horizontal: 8 * s),
-                side: BorderSide(
-                  color: active ? _editorBurgundy : _editorLine,
-                  width: 1.5 * s,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24 * s),
-                ),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (index == 0)
-                      Image.asset(
-                        'assets/editor/curtain_icon.png',
-                        width: 50 * s,
-                        height: 46 * s,
-                        color: active ? Colors.white : _editorBurgundy,
-                      )
-                    else
-                      Icon(icons[index], size: 46 * s),
-                    SizedBox(height: 6 * s),
-                    Text(
-                      category,
-                      style: TextStyle(
-                        fontSize: 26 * s,
-                        fontWeight: FontWeight.w600,
-                        color: active ? _editorCream : _editorInk,
-                      ),
+  Widget _categories(double s, String? current, List<String> categories) =>
+      SizedBox(
+        height: 112 * s,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: 20 * s),
+          itemCount: categories.length,
+          separatorBuilder: (_, _) => SizedBox(width: 11 * s),
+          itemBuilder: (context, index) {
+            final category = categories[index];
+            final active = (current ?? 'Fon Perde') == category;
+            const icons = [
+              Icons.curtains_outlined,
+              Icons.local_florist_outlined,
+              Icons.celebration_outlined,
+              Icons.lightbulb_outline,
+              Icons.chair_alt_outlined,
+              Icons.view_agenda_outlined,
+            ];
+            return SizedBox(
+              width: (index == 0 ? 194 : 144) * s,
+              child: Semantics(
+                selected: active,
+                child: FilledButton(
+                  onPressed: () => setState(() => _catalogCategory = category),
+                  style: FilledButton.styleFrom(
+                    foregroundColor: active ? _editorCream : _editorBurgundy,
+                    backgroundColor: active ? _editorBurgundy : _editorCream,
+                    padding: EdgeInsets.symmetric(horizontal: 8 * s),
+                    side: BorderSide(
+                      color: active ? _editorBurgundy : _editorLine,
+                      width: 1.5 * s,
                     ),
-                  ],
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24 * s),
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (index == 0)
+                          Image.asset(
+                            'assets/editor/curtain_icon.png',
+                            width: 50 * s,
+                            height: 46 * s,
+                            color: active ? Colors.white : _editorBurgundy,
+                          )
+                        else
+                          Icon(icons[index], size: 46 * s),
+                        SizedBox(height: 6 * s),
+                        Text(
+                          category,
+                          style: TextStyle(
+                            fontSize: 26 * s,
+                            fontWeight: FontWeight.w600,
+                            color: active ? _editorCream : _editorInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
+            );
+          },
+        ),
+      );
 
   Widget _products(double s, List<DecorItem> items) => SizedBox(
     height: 266 * s,
