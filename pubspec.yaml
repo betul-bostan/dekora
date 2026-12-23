@@ -64,6 +64,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  shaders:
+    - shaders/decor_recolor.frag
+
   assets:
     - assets/ar/test_cube.gltf
     - assets/decor/03_altin_pano_first.png

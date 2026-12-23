@@ -1,54 +1,7 @@
 # Bölgesel renk maskeleri
 
-Altı etkinlikteki 180 varsayılan ürün için kaynak PNG üzerinde renk, parlaklık ve ürün bölgesi kuralları kullanıldı. Hazır maskeler kaynak PNG ile aynı boyutta. Ürün dokusu ve saydamlığı kaynak görselden gelir. İnce sınırlar, karışık malzemeler ve açık gölgeler yaklaşık ayrılır. Telefon görsel kabulü bekliyor.
+Altı etkinlikteki 180 varsayılan ürünün her biri, kaynak PNG ile aynı piksel boyutunda ayrı bir maskeye bağlıdır. Kaynağın tamamen saydam olduğu piksellerde maskeler boştur. Önceden maskesiz kalan 31 ürün için malzeme sınırları, renk ve parlaklık ayrımı ile elle belirlenen bölgeler birlikte kullanılarak eklendi.
 
-Aşağıdaki 31 üründe güvenli ayrım için yeterli maske bulunmadığı için kaynak renk korunur. Firma ve eski katalog ürünleri için de hazır maske bulunmaz. Eski örnek fon perdeleri ve oda fotoğrafı perdesi kendi mevcut dönüşümlerini kullanır.
+Renk önizlemesi, editör ve özet aynı shader’ı kullanır. Dönüşüm parlaklık ile renk bileşenlerini ayırır, parlaklığı hedef tona göre yeniden eşler ve aynı alfa kanalını kullanır. LED ışığının parlak merkezi ayrı işlenir. Kullanıcı renk seçtiğinde ağır bir model çalışmaz.
 
-## Kına
-
-- Bordo balon kemeri
-- Kırmızı hilal balon aranjmanı
-- Altın halkalı balon aranjmanı
-- Işıklı dekor ağacı
-- LED ışık perdesi
-
-## Düğün
-
-- Altın ışıklı dekor ağacı
-- İkili altın ışıklı fener
-- Altın ışık perdesi
-- Gümüş çerçeveli tekli taht
-- Altın çerçeveli sandalye çifti
-
-## Söz / Nişan
-
-- Fildişi çiçekli balon kemeri
-- Tek taş yüzük balon aranjmanı
-- Yatay pampaslı balon süsü
-- Yeşil ve krem balon halkası
-- Yuvarlak sırtlı sandalye çifti
-- Bej kolçaklı sandalye çifti
-
-## Bride
-
-- Lila dallı dikey çiçek aranjmanı
-- Şampanya rengi çiçekli balon kemeri
-- Tek taş yüzük balon aranjmanı
-- Gümüş fiyonklu balon aranjmanı
-- Gümüş Bride yazılı balon aranjmanı
-- Pudra tonlu balon halkası
-- Oval sırtlı sandalye çifti
-
-## Doğum Günü
-
-- Gökkuşağı çiçek sütunu
-- Dikey ayçiçeği aranjmanı
-- Güneş ve papatya balonları
-- Şeftali tonlu balon halkası
-
-## Cinsiyet Partisi
-
-- Pampaslı krem çiçek aranjmanı
-- Soru işaretli siyah balon
-- Bulutlu balon hilali
-- Altın halkalı pastel balonlar
+Maskeler yaklaşık malzeme ayrımıdır. Çiçek-yaprak, balon-süs ve altın çerçeve-döşeme sınırlarındaki ince ayrıntılar ile LED tel ve parlama geçişleri telefon üzerinde görsel kabul bekler. Firma ürünleri ve eski demoya ait katalog kesitlerinin hazır maskesi bulunmaz. Eski örnek fon perdeleri ve oda fotoğrafındaki perde mevcut renk akışını kullanır.

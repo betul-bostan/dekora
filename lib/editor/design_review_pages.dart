@@ -422,7 +422,7 @@ class _DecorColorPageState extends State<DecorColorPage> {
       'Siyah' => const Color(0xff1c1c1d),
       'Bordo' => const Color(burgundyFabricTone),
       'Krem' => const Color(0xffeee1c9),
-      'Pembe' => const Color(0xfff1b7ca),
+      'Pembe' => const Color(0xffe8aebc),
       _ => Color(color),
     };
     return Semantics(

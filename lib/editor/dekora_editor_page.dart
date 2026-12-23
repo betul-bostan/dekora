@@ -263,7 +263,12 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   List<DecorItem> _availableProducts() {
     final products = widget.products.where(
       (p) =>
-          (p.event == _event || _event == null) && p.stock > 0 && p.available,
+          (p.event == _event || _event == null) &&
+          p.stock > 0 &&
+          p.available &&
+          !(p.event == 'Kına' &&
+              p.category == 'Fon Perde' &&
+              p.name.trim().toLowerCase() == 'test perdesi'),
     );
     return [
       if (_event == 'Kına') ...[

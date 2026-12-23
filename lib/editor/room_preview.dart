@@ -420,7 +420,12 @@ class DecorArt extends StatelessWidget {
       key: ValueKey(item.assetPath),
       asset: item.assetPath!,
       mask: mask,
-      filter: filter,
+      target: switch (color) {
+        0xffffacc9 => const Color(0xffe8aebc),
+        0xffae4062 => const Color(0xff711c34),
+        _ => Color(color),
+      },
+      emissive: item.catalogCategory == 'LED',
       original: art,
     );
   }

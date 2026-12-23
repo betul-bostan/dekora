@@ -5,13 +5,11 @@ import 'package:flutter/services.dart';
 
 import 'decor_item.dart';
 
-part 'regional_decor_masks.dart';
-
 String? decorColorMask(DecorItem item) {
   final asset = item.assetPath;
   if (asset == null || !asset.contains('_products/')) return null;
   final name = asset.substring('assets/editor/'.length).replaceAll('/', '-');
-  return _unmasked.contains(name) ? null : 'assets/editor/color_masks/$name';
+  return 'assets/editor/color_masks/$name';
 }
 
 bool supportsDecorColor(DecorItem item) =>
@@ -21,14 +19,16 @@ class RegionalDecorColor extends StatefulWidget {
   const RegionalDecorColor({
     required this.asset,
     required this.mask,
-    required this.filter,
+    required this.target,
+    required this.emissive,
     required this.original,
     super.key,
   });
 
   final String asset;
   final String mask;
-  final ColorFilter filter;
+  final Color target;
+  final bool emissive;
   final Widget original;
 
   @override
@@ -36,10 +36,16 @@ class RegionalDecorColor extends StatefulWidget {
 }
 
 class _RegionalDecorColorState extends State<RegionalDecorColor> {
-  late final _images = _load();
+  static final _program = ui.FragmentProgram.fromAsset(
+    'shaders/decor_recolor.frag',
+  );
+  late final _ready = _load();
+  ui.FragmentShader? _shader;
   final _decoded = <ui.Image>[];
 
-  Future<List<ui.Image>> _load() async {
+  Future<bool> _load() async {
+    final program = await _program;
+    if (!mounted) return false;
     for (final path in [widget.asset, widget.mask]) {
       final bytes = await rootBundle.load(path);
       final codec = await ui.instantiateImageCodec(
@@ -53,15 +59,17 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
       }
       if (!mounted) {
         image.dispose();
-        return const [];
+        return false;
       }
       _decoded.add(image);
     }
-    return _decoded;
+    _shader = program.fragmentShader();
+    return true;
   }
 
   @override
   void dispose() {
+    _shader?.dispose();
     for (final image in _decoded) {
       image.dispose();
     }
@@ -69,13 +77,18 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<ui.Image>>(
-    future: _images,
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _ready,
     builder: (context, snapshot) {
-      final images = snapshot.data;
-      if (images == null || images.length != 2) return widget.original;
+      if (snapshot.data != true) return widget.original;
       return CustomPaint(
-        painter: _RegionPainter(images[0], images[1], widget.filter),
+        painter: _RegionPainter(
+          _shader!,
+          _decoded[0],
+          _decoded[1],
+          widget.target,
+          widget.emissive,
+        ),
         child: const SizedBox.expand(),
       );
     },
@@ -83,11 +96,19 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
 }
 
 class _RegionPainter extends CustomPainter {
-  const _RegionPainter(this.original, this.mask, this.filter);
+  const _RegionPainter(
+    this.shader,
+    this.original,
+    this.mask,
+    this.targetColor,
+    this.emissive,
+  );
 
+  final ui.FragmentShader shader;
   final ui.Image original;
   final ui.Image mask;
-  final ColorFilter filter;
+  final Color targetColor;
+  final bool emissive;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -95,26 +116,26 @@ class _RegionPainter extends CustomPainter {
     final source = Size(original.width.toDouble(), original.height.toDouble());
     final targetSize = applyBoxFit(BoxFit.contain, source, size).destination;
     final target = Alignment.center.inscribe(targetSize, Offset.zero & size);
-    final src = Offset.zero & source;
-    // Maske, renk dönüşümünü üründeki seçili malzemeyle sınırlar.
-    // SrcAtop, ürünün kaynak alfa kanalını ve maske dışındaki pikselleri korur.
-    canvas.saveLayer(target, Paint());
-    canvas.drawImageRect(original, src, target, Paint());
-    canvas.saveLayer(target, Paint()..blendMode = BlendMode.srcATop);
-    canvas.drawImageRect(original, src, target, Paint()..colorFilter = filter);
-    canvas.drawImageRect(
-      mask,
-      src,
-      target,
-      Paint()..blendMode = BlendMode.dstIn,
-    );
-    canvas.restore();
+    // Kaynak ve bölge maskesi aynı koordinatlarda örneklenir.
+    // Shader, sınır dışındaki pikselleri ve kaynak alfa değerini korur.
+    shader
+      ..setFloat(0, target.width)
+      ..setFloat(1, target.height)
+      ..setFloat(2, targetColor.r)
+      ..setFloat(3, targetColor.g)
+      ..setFloat(4, targetColor.b)
+      ..setFloat(5, emissive ? 1 : 0)
+      ..setImageSampler(0, original)
+      ..setImageSampler(1, mask);
+    canvas.save();
+    canvas.translate(target.left, target.top);
+    canvas.drawRect(Offset.zero & targetSize, Paint()..shader = shader);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_RegionPainter oldDelegate) =>
-      oldDelegate.original != original ||
-      oldDelegate.mask != mask ||
-      oldDelegate.filter != filter;
+      oldDelegate.shader != shader ||
+      oldDelegate.targetColor != targetColor ||
+      oldDelegate.emissive != emissive;
 }
