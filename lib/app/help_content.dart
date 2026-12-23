@@ -153,3 +153,80 @@ class _GuideCard extends StatelessWidget {
     ),
   );
 }
+
+const organizerGuideSections = <Widget>[
+  _GuideCard(
+    title: 'Firma kataloğunu yönet',
+    path: 'Organizatör → Katalog',
+    paragraphs: [
+      'Etkinlik filtreleriyle ürünleri daralt. Kartlarda ürün görseli, fiyat, stok ve renkleri kontrol et. Kalem simgesi mevcut ürünü açar.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Fotoğraftan ürün oluştur',
+    path: 'Katalog → Fotoğraftan Ürün Ekle',
+    paragraphs: [
+      'Organizasyon fotoğrafını seç, etkinliği belirt ve Parçaları Bul’a dokun. Bulunan Parçalar’da kullanacağın kesitleri işaretle ve Seçilenleri Onayla ile ilerle.',
+    ],
+  ),
+  _GuideCard(
+    title: 'SAM ile dekoru ayır',
+    path: 'Organizasyon Fotoğrafı → Parçaları Bul',
+    paragraphs: [
+      'Yerel servis nesne tespitlerini SAM için rehber olarak kullanır. SAM parçanın sınırını maskeleyip şeffaf arka planlı PNG kesiti hazırlar. Kesit ve kategori önerilerini kaydetmeden önce kontrol et.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Adayları elle düzelt',
+    path: 'Bulunan Parçalar → Düzenle / Parça Ekle',
+    paragraphs: [
+      'Mevcut aday için Düzenle’ye, eksik aday için Parça Ekle’ye dokun. Fotoğraf üzerinde alanı çizip kesiti yeniden üret. Yanlış adayın işaretini kaldır ve gerekirse kategoriyi seç.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Ürün bilgilerini gir',
+    path: 'Bulunan Parçalar → Seçilenleri Onayla → Ürün Bilgileri',
+    paragraphs: [
+      'Ürün adını ve kategoriyi kontrol et. Genişlik ve yüksekliği cm olarak, birim kiralama bedelini TL olarak gir. Stok adedini yaz ve geçerli renkleri seç.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Ürünü kaydet ve düzenle',
+    path: 'Ürün Bilgileri → Kataloğa Ekle',
+    paragraphs: [
+      'Kataloğa Ekle yeni ürünü kaydeder. Katalogdaki kalem simgesiyle ürünü aç ve Değişiklikleri Kaydet ile aynı kaydı güncelle.',
+      'Ürün silme şu anda desteklenmiyor. Stok adedini sıfır yaparak ürünün müşteri editöründe sunulmasını önleyebilirsin.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Müşteri taleplerini görüntüle',
+    path: 'Talepler → Talep Paketi İçe Aktar',
+    paragraphs: [
+      'Müşterinin gönderdiği talep paketini seç. Talep kartındaki tasarım önizlemesini, etkinliği, ürünleri, adedi ve toplamı incele.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Katalog ve talep paketleri',
+    path: 'Katalog → Katalog Paketini Paylaş / Katalog Paketi İçe Aktar',
+    paragraphs: [
+      'Katalog paketi ürün görsellerini ve firma ürün bilgilerini taşır. Talep paketi müşterinin Tasarım Özeti’nden gönderdiği tasarım ve ürün seçimlerini taşır. Paketi türüne uygun düğmeyle aç.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Kalıcı veri saklama',
+    paragraphs: [
+      'Katalog, talepler ve profil uygulamanın cihazdaki özel dizininde ayrı JSON dosyaları olarak saklanır. Kaydetme sırasında geçici dosya tamamlanınca ana kayıt güncellenir. Kayıtlar uygulama yeniden açıldığında okunur.',
+    ],
+  ),
+  _GuideCard(
+    title: 'Kaynaklar ve lisanslar',
+    paragraphs: [
+      'Altın pano deney kesiti: Kasyap, Wikimedia Commons, CC BY-SA 4.0.',
+      'commons.wikimedia.org/wiki/File:Wedding_Stage.jpg',
+      'creativecommons.org/licenses/by-sa/4.0/',
+      'SAM ViT-B: Apache 2.0. SegFormer ADE20K: NVIDIA checkpoint koşulları.',
+      'YOLO11 ve Ultralytics: AGPL-3.0 veya Enterprise lisansı. Ticari dağıtım öncesi lisansı doğrula.',
+      'İçe aktarılan fotoğraf ve ürünlerin hakları kendi kaynaklarına tabidir.',
+    ],
+  ),
+];

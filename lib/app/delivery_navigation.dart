@@ -339,64 +339,31 @@ class _DeliveryHomeState extends State<DeliveryHome> {
     organizer: organizer,
     profile: _profile,
     onEdit: _editProfile,
-    onRoleSelected: _chooseRole,
     onNavigate: (index) => _selectTab(organizer, index),
     actions: [
       ProfileMenuAction(
-        title: organizer ? 'Rol değiştir' : 'Rol Değiştir',
+        title: 'Rol Değiştir',
         subtitle: 'Müşteri veya Organizatör olarak devam et',
         icon: Icons.swap_horiz,
         onTap: () => _chooseRole(null),
       ),
-      if (organizer)
-        ProfileMenuAction(
-          title: 'Kaynaklar ve Lisanslar',
-          subtitle: 'Görseller, izinler ve lisans bilgileri',
-          icon: Icons.workspace_premium_outlined,
-          onTap: () => _info('Kaynaklar ve Lisanslar', [
-            'Altın pano deney kesiti: Kasyap, Wikimedia Commons, CC BY-SA 4.0.',
-            'commons.wikimedia.org/wiki/File:Wedding_Stage.jpg',
-            'creativecommons.org/licenses/by-sa/4.0/',
-            'SAM ViT-B: Apache 2.0. SegFormer ADE20K: NVIDIA checkpoint koşulları.',
-            'YOLO11 ve Ultralytics: AGPL-3.0 veya Enterprise lisansı. Ticari dağıtım öncesi lisansı doğrula.',
-            'İçe aktarılan fotoğraf ve ürünlerin hakları kendi kaynaklarına tabidir.',
-          ]),
-        ),
       ProfileMenuAction(
         title: 'Yardım ve Kullanım',
         subtitle: 'Uygulama rehberi ve sık sorulan sorular',
         icon: Icons.help_outline,
-        onTap: _openHelp,
+        onTap: () => _openHelp(organizer),
       ),
-    ],
-    additionalActions: [
-      if (organizer)
-        ProfileMenuAction(
-          title: 'İlhamlar ve Favoriler',
-          icon: Icons.favorite_outline,
-          onTap: _openInspiration,
-        ),
     ],
   );
 
-  void _openHelp() => Navigator.of(context).push<void>(
+  void _openHelp(bool organizer) => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => const DeliveryPage(
+      builder: (_) => DeliveryPage(
         title: 'Yardım ve Kullanım',
-        children: usageGuideSections,
+        children: organizer ? organizerGuideSections : usageGuideSections,
       ),
     ),
   );
-
-  void _info(String title, List<String> lines) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => DeliveryPage(
-            title: title,
-            children: [for (final line in lines) ListTile(title: Text(line))],
-          ),
-        ),
-      );
 
   Future<void> _openInspiration() async {
     List<CatalogProduct> catalog;

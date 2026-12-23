@@ -38,20 +38,16 @@ class ProfilePage extends StatelessWidget {
     required this.organizer,
     required this.profile,
     required this.onEdit,
-    required this.onRoleSelected,
     required this.onNavigate,
     required this.actions,
-    required this.additionalActions,
     super.key,
   });
 
   final bool organizer;
   final Future<Map<String, dynamic>> profile;
   final ValueChanged<Map<String, dynamic>> onEdit;
-  final ValueChanged<bool> onRoleSelected;
   final ValueChanged<int> onNavigate;
   final List<ProfileMenuAction> actions;
-  final List<ProfileMenuAction> additionalActions;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -102,13 +98,6 @@ class ProfilePage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (organizer) ...[
-                            Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 26 * s),
-                              child: _roleSelector(s),
-                            ),
-                            SizedBox(height: 39 * s),
-                          ],
                           FutureBuilder(
                             future: profile,
                             builder: (context, snapshot) {
@@ -132,11 +121,6 @@ class ProfilePage extends StatelessWidget {
                             ),
                           SizedBox(height: 12 * s),
                           _localNote(s),
-                          for (final action in additionalActions)
-                            Padding(
-                              padding: EdgeInsets.only(top: 24 * s),
-                              child: _menuRow(action, s),
-                            ),
                         ],
                       ),
                     ),
@@ -241,62 +225,6 @@ class ProfilePage extends StatelessWidget {
     ),
   );
 
-  Widget _roleSelector(double s) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: const Color(0xfff7ede0),
-      borderRadius: BorderRadius.circular(56 * s),
-      border: Border.all(color: const Color(0xffad977b), width: 2.2 * s),
-    ),
-    child: Padding(
-      padding: EdgeInsets.all(4 * s),
-      child: Row(
-        children: [
-          _roleOption(s, false, 'Müşteri', Icons.person_outline),
-          _roleOption(s, true, 'Organizatör', Icons.storefront_outlined),
-        ],
-      ),
-    ),
-  );
-
-  Widget _roleOption(double s, bool role, String label, IconData icon) {
-    final selected = organizer == role;
-    final foreground = selected ? Colors.white : _ink;
-    return Expanded(
-      child: Semantics(
-        selected: selected,
-        child: TextButton(
-          onPressed: () {
-            if (!selected) onRoleSelected(role);
-          },
-          style: TextButton.styleFrom(
-            backgroundColor: selected ? _burgundy : Colors.transparent,
-            foregroundColor: foreground,
-            shape: const StadiumBorder(),
-            minimumSize: Size(0, 90 * s),
-            padding: EdgeInsets.symmetric(horizontal: 8 * s, vertical: 9 * s),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 52 * s, color: selected ? Colors.white : _gold),
-              SizedBox(width: 20 * s),
-              Flexible(
-                child: Text(
-                  label,
-                  style: _serif(35 * s, color: foreground).copyWith(
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _profileCard(Map<String, dynamic> details, double s) {
     final name = details['name'];
     final phone = details['phone'];
@@ -331,13 +259,8 @@ class ProfilePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    organizer && name is String && name.trim().isNotEmpty
-                        ? name
-                        : 'Yerel Profil',
-                    style: _serif(52 * s),
-                  ),
-                  if (!organizer && name is String && name.trim().isNotEmpty)
+                  Text('Yerel Profil', style: _serif(52 * s)),
+                  if (name is String && name.trim().isNotEmpty)
                     Text(name, style: _serif(32 * s, color: _ink)),
                   SizedBox(height: 25 * s),
                   Row(
