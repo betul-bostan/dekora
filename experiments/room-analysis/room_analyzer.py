@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 import torch
-from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, UnidentifiedImageError
 from transformers import SegformerForSemanticSegmentation, SegformerImageProcessor
 from ultralytics import YOLO
 
@@ -24,12 +24,89 @@ SEGFORMER_ID = "nvidia/segformer-b0-finetuned-ade-512-512"
 SEGFORMER_REVISION = "489d5cd81a0b59fab9b7ea758d3548ebe99677da"
 YOLO_WEIGHT_NAME = "yolo11n.pt"
 SEGMENTATION_ALPHA = 0.42
-YOLO_CONFIDENCE = 0.25
+YOLO_CONFIDENCE = 0.20
 YOLO_IOU = 0.70
-YOLO_IMAGE_SIZE = 640
+YOLO_IMAGE_SIZE = 768
+SURFACE_GRID_LONG_EDGE = 1024
+FURNITURE_LABELS = {"chair", "armchair", "sofa", "table", "seat", "stool", "ottoman"}
 SUPPORTED_YOLO_LABELS = {"couch", "chair", "dining table"}
 SEGMENT_COLORS = {"wall": (177, 91, 111), "floor": (202, 154, 70)}
 SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG"}
+
+
+def project_semantic_labels(logits, photo_size):
+    width, height = photo_size
+    scale = min(1, SURFACE_GRID_LONG_EDGE / max(photo_size))
+    size = (max(1, round(height * scale)), max(1, round(width * scale)))
+    # Sınıfı seçmeden önce logitleri EXIF sonrası fotoğraf oranına taşı.
+    # Küçük kanal grupları tepe bellek kullanımını sınırlar.
+    best = torch.full(size, -torch.inf, device=logits.device)
+    labels = torch.zeros(size, dtype=torch.uint8, device=logits.device)
+    for offset in range(0, logits.shape[1], 16):
+        scores = torch.nn.functional.interpolate(
+            logits[:, offset:offset + 16], size=size,
+            mode="bilinear", align_corners=False,
+        )[0]
+        values, indices = scores.max(dim=0)
+        improved = values > best
+        best = torch.where(improved, values, best)
+        labels = torch.where(improved, (indices + offset).to(torch.uint8), labels)
+    return labels.cpu().numpy()
+
+
+def suppress_weak_duplicates(detections):
+    kept = []
+    for candidate in sorted(detections, key=lambda item: -item["confidence"]):
+        x1, y1, x2, y2 = candidate["xyxy"]
+        area = (x2 - x1) * (y2 - y1)
+        duplicate = False
+        if area > 0 and candidate["confidence"] < 0.30:
+            for previous in kept:
+                if previous["class_id"] != candidate["class_id"]:
+                    continue
+                a, b, c, d = previous["xyxy"]
+                overlap = max(0, min(x2, c) - max(x1, a)) * max(0, min(y2, d) - max(y1, b))
+                smaller = min(area, (c - a) * (d - b))
+                # Düşük güvenli, güçlü kutunun içinde kalan aynı nesneyi
+                # bir kez göster. Komşu sandalyeler için merkezleri de karşılaştır.
+                if (
+                    smaller > 0 and overlap / smaller >= 0.78
+                    and abs((x1 + x2) - (a + c)) <= 0.56 * max(x2 - x1, c - a)
+                    and abs((y1 + y2) - (b + d)) <= 0.56 * max(y2 - y1, d - b)
+                ):
+                    duplicate = True
+                    break
+        if not duplicate:
+            kept.append(candidate)
+    return kept
+
+
+def exclude_furniture_edges(labels, furniture_ids, surface_ids, detections, photo_size):
+    # Kutu tek başına yüzey maskesini silmez. Yalnız SegFormer'in de
+    # mobilya olarak gördüğü bölgeye bitişik yüzey piksellerini düzelt.
+    result = labels.copy()
+    height, width = result.shape
+    photo_width, photo_height = photo_size
+    furniture = np.isin(labels, list(furniture_ids))
+    nearby = np.asarray(
+        Image.fromarray(furniture.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))
+    ) > 0
+    surface = np.isin(labels, list(surface_ids))
+    remove = np.zeros_like(furniture)
+    for detection in detections:
+        if detection["confidence"] < 0.45:
+            continue
+        x1, y1, x2, y2 = detection["xyxy"]
+        roi = np.s_[
+            max(0, int(y1 * height / photo_height)):min(height, int(np.ceil(y2 * height / photo_height))),
+            max(0, int(x1 * width / photo_width)):min(width, int(np.ceil(x2 * width / photo_width))),
+        ]
+        if not furniture[roi].any():
+            continue
+        remove[roi] |= surface[roi] & nearby[roi]
+    # Belirsiz sınırlar için gerçek bir ADE sınıfı uydurma.
+    result[remove] = 255
+    return result, int(remove.sum())
 
 
 class InvalidImageError(ValueError):
@@ -260,38 +337,15 @@ class RoomAnalyzer:
         # gerçek modele verilir; sonuç ADE20K sınıf logitleridir.
         with torch.inference_mode():
             seg_logits = self.seg_model(**seg_inputs).logits
-        resized_logits = torch.nn.functional.interpolate(
-            seg_logits,
-            size=seg_inputs["pixel_values"].shape[-2:],
-            mode="bilinear",
-            align_corners=False,
-        )
-        coarse_labels = resized_logits.argmax(dim=1)[0].cpu().numpy().astype(np.uint8)
-        # Oda önizlemesi, eşya ve korunacak yüzey sınıflarına aynı analizin
-        # kompakt haritasından erişir. Orijinal analiz koordinatını paylaşır.
-        Image.fromarray(coarse_labels, mode="L").save(output_dir / "semantic_labels.png")
-        # YÖNTEM: KOORDİNAT DÖNÜŞÜMÜ — Tek kanallı sınıf kimlikleri en yakın
-        # komşuyla yönü düzeltilmiş tam çözünürlüğe taşınır. Böylece maske ve
-        # YOLO kutusu aynı piksel temelindedir; ince sınırlar yine yaklaşık kalır.
-        full_labels = np.asarray(
-            Image.fromarray(coarse_labels, mode="L").resize(
-                analysis_size, resample=Image.Resampling.NEAREST
-            )
-        )
-        masks = {"wall": full_labels == self.wall_id, "floor": full_labels == self.floor_id}
+        coarse_labels = project_semantic_labels(seg_logits, analysis_size)
         seg_seconds = time.perf_counter() - seg_start
-
-        save_binary_mask(masks["wall"], wall_path)
-        save_binary_mask(masks["floor"], floor_path)
-        seg_overlay = overlay_segments(image, masks)
-        seg_overlay.save(segmentation_path, quality=94)
 
         yolo_start = time.perf_counter()
         # YÖNTEM: YOLO ÇAĞRISI — Aynı tam çözünürlükteki RGB görüntü modele
         # verilir. Ultralytics kutuları kaynak görüntü koordinatına geri taşır;
         # yalnız doğrulanmış model.names sınıfları yanıta alınır.
         yolo_result = self.yolo_model.predict(
-            source=np.asarray(image),
+            source=image,  # PIL RGB; Ultralytics kendi BGR dönüşümünü yapar.
             conf=YOLO_CONFIDENCE,
             iou=YOLO_IOU,
             imgsz=YOLO_IMAGE_SIZE,
@@ -312,7 +366,30 @@ class RoomAnalyzer:
                         "xyxy": [float(value) for value in box.xyxy[0].tolist()],
                     }
                 )
+        detections = suppress_weak_duplicates(detections)
         yolo_seconds = time.perf_counter() - yolo_start
+
+        refine_start = time.perf_counter()
+        furniture_ids = {
+            class_id for class_id, name in self.labels.items()
+            if name.strip().lower() in FURNITURE_LABELS
+        }
+        refined, removed_edges = exclude_furniture_edges(
+            coarse_labels, furniture_ids, {self.wall_id, self.floor_id},
+            detections, analysis_size,
+        )
+        # 255 yalnız belirsiz sınırdır. Semantik tüketiciler gerçek id2label
+        # sınıflarını okumaya devam eder.
+        Image.fromarray(refined).save(output_dir / "semantic_labels.png")
+        full_labels = np.asarray(
+            Image.fromarray(refined).resize(analysis_size, Image.Resampling.NEAREST)
+        )
+        masks = {"wall": full_labels == self.wall_id, "floor": full_labels == self.floor_id}
+        seg_seconds += time.perf_counter() - refine_start
+        save_binary_mask(masks["wall"], wall_path)
+        save_binary_mask(masks["floor"], floor_path)
+        seg_overlay = overlay_segments(image, masks)
+        seg_overlay.save(segmentation_path, quality=94)
 
         draw_detections(image, detections).save(yolo_path, quality=94)
         draw_detections(seg_overlay, detections).save(combined_path, quality=94)
@@ -331,6 +408,8 @@ class RoomAnalyzer:
                 "wall_label": self.labels[self.wall_id],
                 "floor_class_id": self.floor_id,
                 "floor_label": self.labels[self.floor_id],
+                "projection_grid_wh": list(refined.shape[::-1]),
+                "excluded_furniture_edge_pixels_on_grid": removed_edges,
                 "wall_pixels": int(masks["wall"].sum()),
                 "floor_pixels": int(masks["floor"].sum()),
                 "semantic_labels_from_config": self.labels,
