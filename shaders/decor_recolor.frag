@@ -3,6 +3,7 @@
 uniform vec2 uSize;
 uniform vec3 uTarget;
 uniform float uLight;
+uniform vec3 uCreamLevels;
 uniform sampler2D uOriginal;
 uniform sampler2D uMask;
 out vec4 fragColor;
@@ -30,6 +31,18 @@ void main() {
     // Işık merkezinin parlaklığını koru, renk geçişini çevredeki ışıltıya taşı.
     tone = y;
     chroma = 1.15 * smoothstep(0.1, 0.58, y) * (1.0 - smoothstep(0.71, 1.05, y));
+  }
+  // Kremde kaynak parlaklığını taşımak yerine kumaşın kendi ton
+  // dağılımını hedefin parlaklığı çevresinde yeniden eşle.
+  if (uCreamLevels.y >= 0.0) {
+    float contrast = y < uCreamLevels.y
+        ? (y - uCreamLevels.y) / max(0.075, uCreamLevels.y - uCreamLevels.x)
+        : (y - uCreamLevels.y) / max(0.075, uCreamLevels.z - uCreamLevels.y);
+    float lowRange = uLight > 0.5 ? 0.20 : 0.27;
+    tone = targetY + (contrast < 0.0
+        ? lowRange * contrast / (0.60 + abs(contrast))
+        : (0.984 - targetY) * contrast / (0.42 + contrast));
+    chroma = 1.0 - 0.62 * smoothstep(0.90, 0.985, tone);
   }
   vec3 shifted = clamp(vec3(tone) + (uTarget - vec3(targetY)) * chroma, 0.0, 1.0);
   fragColor = vec4(mix(source, shifted, mask) * original.a, original.a);

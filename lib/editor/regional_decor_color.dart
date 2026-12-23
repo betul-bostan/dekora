@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'catalog_product.dart';
 import 'decor_item.dart';
 
 String? decorColorMask(DecorItem item) {
@@ -41,6 +42,45 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
   );
   late final _ready = _load();
   ui.FragmentShader? _shader;
+  late (double, double, double) _creamLevels;
+
+  Future<(double, double, double)> _measureCreamLevels() async {
+    final original = _decoded[0];
+    final mask = _decoded[1];
+    final pixels = await original.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    if (!mounted || pixels == null) return (.25, .55, .85);
+    final selection = await mask.toByteData();
+    if (!mounted || selection == null) return (.25, .55, .85);
+    final histogram = List<int>.filled(256, 0);
+    var count = 0;
+    for (var i = 0; i < pixels.lengthInBytes; i += 8) {
+      if (pixels.getUint8(i + 3) < 160 || selection.getUint8(i + 3) < 190) {
+        continue;
+      }
+      final y =
+          (.2126 * pixels.getUint8(i) +
+                  .7152 * pixels.getUint8(i + 1) +
+                  .0722 * pixels.getUint8(i + 2))
+              .round();
+      histogram[y]++;
+      count++;
+    }
+    if (count == 0) return (.25, .55, .85);
+    double percentile(double fraction) {
+      final rank = (count * fraction).ceil();
+      var cumulative = 0;
+      for (var i = 0; i < histogram.length; i++) {
+        cumulative += histogram[i];
+        if (cumulative >= rank) return i / 255;
+      }
+      return 1;
+    }
+
+    return (percentile(.10), percentile(.50), percentile(.90));
+  }
+
   final _decoded = <ui.Image>[];
 
   Future<bool> _load() async {
@@ -63,6 +103,8 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
       }
       _decoded.add(image);
     }
+    _creamLevels = await _measureCreamLevels();
+    if (!mounted) return false;
     _shader = program.fragmentShader();
     return true;
   }
@@ -88,6 +130,7 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
           _decoded[1],
           widget.target,
           widget.emissive,
+          _creamLevels,
         ),
         child: const SizedBox.expand(),
       );
@@ -102,6 +145,7 @@ class _RegionPainter extends CustomPainter {
     this.mask,
     this.targetColor,
     this.emissive,
+    this.creamLevels,
   );
 
   final ui.FragmentShader shader;
@@ -109,6 +153,7 @@ class _RegionPainter extends CustomPainter {
   final ui.Image mask;
   final Color targetColor;
   final bool emissive;
+  final (double, double, double) creamLevels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -125,6 +170,12 @@ class _RegionPainter extends CustomPainter {
       ..setFloat(3, targetColor.g)
       ..setFloat(4, targetColor.b)
       ..setFloat(5, emissive ? 1 : 0)
+      ..setFloat(6, creamLevels.$1)
+      ..setFloat(
+        7,
+        targetColor == const Color(creamFabricTone) ? creamLevels.$2 : -1,
+      )
+      ..setFloat(8, creamLevels.$3)
       ..setImageSampler(0, original)
       ..setImageSampler(1, mask);
     canvas.save();
