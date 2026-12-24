@@ -64,6 +64,59 @@ void main() {
       findsNWidgets(2),
     );
   });
+  testWidgets('Uygula onaylı SAM kutusunu gösterir ve editöre taşır', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+    );
+    final cutout = RoomCutout(
+      '0123456789ab-1122334455667788',
+      const Rect.fromLTRB(.2, .25, .65, .55),
+      png,
+      name: 'Çapraz Tül',
+    );
+    final analysis = RoomAnalysis(
+      analysisId: '0123456789abcdef0123456789abcdef',
+      size: const Size(1448, 1086),
+      photo: png,
+      wallMask: null,
+      floorMask: null,
+      detections: const [
+        RoomDetection('Koltuk', Rect.fromLTWH(300, 500, 200, 150)),
+      ],
+      cutouts: [cutout],
+      approvedCutoutIds: const {},
+    );
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+    );
+    final result = navigator.currentState!.push<RoomDesignBackground>(
+      MaterialPageRoute(builder: (_) => RoomAnalysisPage(analysis: analysis)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Çapraz Tül'), findsNothing);
+    await tester.tap(find.text('Eşyalar'));
+    await tester.ensureVisible(find.text('Sonucu Düzelt'));
+    await tester.tap(find.text('Sonucu Düzelt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Çapraz Tül'));
+    await tester.tap(find.text('Uygula'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çapraz Tül'), findsOneWidget);
+    expect(find.text('Koltuk'), findsNothing);
+
+    await tester.ensureVisible(find.text('Bu Mekânla Tasarla'));
+    await tester.tap(find.text('Bu Mekânla Tasarla'));
+    await tester.pumpAndSettle();
+    final background = (await result)!;
+    expect(background.photo, same(png));
+    expect(background.analysis.analysisId, analysis.analysisId);
+    expect(background.analysis.approvedCutouts.single, same(cutout));
+  });
+
   test(
     'Onaylı SAM katmanı konumunu, maskesini ve rengini yerel kayıtta korur',
     () {

@@ -535,11 +535,25 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
               final scale = imageRect.width / analysis.size.width;
               final curtain = analysis.curtain;
               final boxes = [
-                ...analysis.detections,
-                if (curtain != null)
+                if (_objects) ...[
+                  ...analysis.detections,
+                  if (curtain != null)
+                    RoomDetection(
+                      curtain.detection.label,
+                      curtain.detection.bounds.expandToInclude(curtain.bounds),
+                    ),
+                ],
+                // SAM kutuları normalize gelir. YOLO gibi aynı fotoğraf
+                // piksellerine çevrilir, sonra aynı ölçekle çizilir.
+                for (final part in analysis.approvedCutouts)
                   RoomDetection(
-                    curtain.detection.label,
-                    curtain.detection.bounds.expandToInclude(curtain.bounds),
+                    part.name,
+                    Rect.fromLTRB(
+                      part.bounds.left * analysis.size.width,
+                      part.bounds.top * analysis.size.height,
+                      part.bounds.right * analysis.size.width,
+                      part.bounds.bottom * analysis.size.height,
+                    ),
                   ),
               ];
               final cacheWidth =
@@ -585,64 +599,62 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                                   colorBlendMode: BlendMode.srcIn,
                                 ),
                               ),
-                          if (_objects)
-                            for (final item in boxes)
-                              Positioned.fromRect(
-                                rect: Rect.fromLTRB(
-                                  item.bounds.left * scale,
-                                  item.bounds.top * scale,
-                                  item.bounds.right * scale,
-                                  item.bounds.bottom * scale,
-                                ),
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: _cream,
-                                      width: 3.3 * s,
-                                    ),
-                                    borderRadius: BorderRadius.circular(16 * s),
-                                  ),
-                                ),
+                          for (final item in boxes)
+                            Positioned.fromRect(
+                              rect: Rect.fromLTRB(
+                                item.bounds.left * scale,
+                                item.bounds.top * scale,
+                                item.bounds.right * scale,
+                                item.bounds.bottom * scale,
                               ),
-                          if (_objects)
-                            for (final item in boxes)
-                              Positioned(
-                                left: (item.bounds.left * scale + 10 * s).clamp(
-                                  0.0,
-                                  imageRect.width,
-                                ),
-                                top: (item.bounds.top * scale - 22 * s).clamp(
-                                  0.0,
-                                  imageRect.height,
-                                ),
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    maxWidth:
-                                        (imageRect.width -
-                                                item.bounds.left * scale -
-                                                10 * s)
-                                            .clamp(0.0, imageRect.width),
-                                  ),
-                                  decoration: BoxDecoration(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
                                     color: _cream,
-                                    borderRadius: BorderRadius.circular(15 * s),
+                                    width: 3.3 * s,
                                   ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 14 * s,
-                                    vertical: 6 * s,
-                                  ),
-                                  child: Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.clip,
-                                    style: TextStyle(
-                                      color: _burgundy,
-                                      fontSize: 23 * s,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                  borderRadius: BorderRadius.circular(16 * s),
+                                ),
+                              ),
+                            ),
+                          for (final item in boxes)
+                            Positioned(
+                              left: (item.bounds.left * scale + 10 * s).clamp(
+                                0.0,
+                                imageRect.width,
+                              ),
+                              top: (item.bounds.top * scale - 22 * s).clamp(
+                                0.0,
+                                imageRect.height,
+                              ),
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      (imageRect.width -
+                                              item.bounds.left * scale -
+                                              10 * s)
+                                          .clamp(0.0, imageRect.width),
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _cream,
+                                  borderRadius: BorderRadius.circular(15 * s),
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 14 * s,
+                                  vertical: 6 * s,
+                                ),
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(
+                                    color: _burgundy,
+                                    fontSize: 23 * s,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
+                            ),
                         ],
                       ),
                     ),

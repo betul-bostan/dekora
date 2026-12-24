@@ -594,7 +594,9 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                                       label: 'Boyut',
                                       icon: Icons.zoom_out_map_rounded,
                                       scale: s,
-                                      onPressed: selected == null
+                                      onPressed:
+                                          selected == null ||
+                                              selected.photoBounds != null
                                           ? null
                                           : () => _size(selected),
                                     ),

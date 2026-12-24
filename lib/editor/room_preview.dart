@@ -312,16 +312,15 @@ class _PositionedDecor extends StatelessWidget {
     if (placement.opacity != 1) {
       art = Opacity(opacity: placement.opacity, child: art);
     }
+    final draggable = interactive && item.photoBounds == null;
     final layer = Semantics(
       label: interactive ? '${item.label} katmanı' : null,
       child: GestureDetector(
         key: Key('decor-${item.name}'),
         behavior: HitTestBehavior.opaque,
         onTap: interactive ? () => controller.select(item) : null,
-        onPanStart: interactive
-            ? (_) => controller.beginInteraction(item)
-            : null,
-        onPanUpdate: interactive
+        onPanStart: draggable ? (_) => controller.beginInteraction(item) : null,
+        onPanUpdate: draggable
             ? (details) {
                 final current = controller.placementOf(item);
                 if (current == null) return;
@@ -343,8 +342,8 @@ class _PositionedDecor extends StatelessWidget {
                 );
               }
             : null,
-        onPanEnd: interactive ? (_) => controller.endInteraction() : null,
-        onPanCancel: interactive ? controller.endInteraction : null,
+        onPanEnd: draggable ? (_) => controller.endInteraction() : null,
+        onPanCancel: draggable ? controller.endInteraction : null,
         child: DecoratedBox(
           key: Key('selection-${item.name}'),
           position: DecorationPosition.foreground,
