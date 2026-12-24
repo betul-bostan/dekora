@@ -83,6 +83,8 @@ class DecorItem {
     this.icon, {
     this.assetPath,
     this.cutoutPng,
+    this.photoBounds,
+    this.sourceAnalysisId,
     this.imageAspectRatio,
     this.attribution,
     this.product,
@@ -93,15 +95,22 @@ class DecorItem {
     this.estimatedHeightCm,
   });
 
-  factory DecorItem.photoCutout(String id, Uint8List png, double aspect) =>
-      DecorItem(
-        'photo-cutout-$id',
-        'Seçili kesit',
-        Icons.crop_free,
-        cutoutPng: png,
-        imageAspectRatio: aspect,
-        assetCategory: 'Diğer',
-      );
+  factory DecorItem.photoCutout(
+    String id,
+    Uint8List png,
+    double aspect, {
+    Rect? photoBounds,
+    String? sourceAnalysisId,
+  }) => DecorItem(
+    'photo-cutout-$id',
+    'Seçili kesit',
+    Icons.crop_free,
+    cutoutPng: png,
+    photoBounds: photoBounds,
+    sourceAnalysisId: sourceAnalysisId,
+    imageAspectRatio: aspect,
+    assetCategory: 'Diğer',
+  );
 
   factory DecorItem.catalog(CatalogProduct product) => DecorItem(
     product.id,
@@ -1746,6 +1755,8 @@ class DecorItem {
   final IconData icon;
   final String? assetPath;
   final Uint8List? cutoutPng;
+  final Rect? photoBounds;
+  final String? sourceAnalysisId;
   final double? imageAspectRatio;
   final DecorAttribution? attribution;
   final CatalogProduct? product;

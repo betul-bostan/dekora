@@ -94,6 +94,7 @@ async def sam_extract_parts(
     box: str | None = Form(None),
     boxes: str | None = Form(None),
     category: str | None = Form(None),
+    analysis_id: str | None = Form(None),
 ):
     try:
         if file.content_type not in ALLOWED_CONTENT_TYPES:
@@ -103,6 +104,16 @@ async def sam_extract_parts(
         await file.close()
     if len(source) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, detail="Fotoğraf en fazla 20 MiB olabilir.")
+    if analysis_id is not None:
+        if not re.fullmatch(r"[a-f0-9]{32}", analysis_id):
+            raise HTTPException(422, detail="Analiz kimliği geçersiz.")
+        try:
+            canonical = (SERVICE_OUTPUT_DIR / analysis_id / "analysis_input.jpg").read_bytes()
+        except OSError:
+            raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.") from None
+        # SAM rehberleri 04’te gösterilen EXIF sonrası fotoğrafa aittir.
+        if canonical != source:
+            raise HTTPException(409, detail="Seçim bu analiz fotoğrafına ait değil.")
     from io import BytesIO
     from PIL import Image
     try:
@@ -130,12 +141,15 @@ async def sam_extract_parts(
             raise HTTPException(422, detail="Kesit alanı geçersiz.") from None
     try:
         async with state.analysis_lock:
-            return await run_in_threadpool(
+            result = await run_in_threadpool(
                 extract_parts, source, rectangles,
                 state.analyzer.yolo_model if state.analyzer else None,
                 state.curtain.model if state.curtain else None,
                 state.decor, category == "Fon Perde",
             )
+        if analysis_id is not None:
+            result["analysisId"] = analysis_id
+        return result
     except (OSError, RuntimeError, ValueError):
         raise HTTPException(503, detail="Yerel SAM kesiti hazırlanamadı. Model önbelleğini ve fotoğrafı kontrol et.") from None
 

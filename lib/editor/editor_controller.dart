@@ -97,6 +97,9 @@ class EditorController extends ChangeNotifier {
   DecorPlacement? placementOf(DecorItem item) => _placements[item];
 
   static DecorPlacement defaultPlacement(DecorItem item) {
+    if (item.photoBounds case final bounds?) {
+      return DecorPlacement(x: bounds.center.dx, y: bounds.center.dy);
+    }
     return switch (item) {
       _ when item.sampleCurtain != null || item.assetCategory == 'Fon Perde' =>
         const DecorPlacement(x: 0.5, y: 0.3),
@@ -113,6 +116,31 @@ class EditorController extends ChangeNotifier {
       DecorItem.goldenPanel => const DecorPlacement(x: 0.79, y: 0.5),
       _ => const DecorPlacement(x: 0.5, y: 0.65),
     };
+  }
+
+  void attachPhotoCutouts(String analysisId, List<DecorItem> items) {
+    final keep = items.toSet();
+    bool outdated(DecorItem item) =>
+        item.sourceAnalysisId != null &&
+        (item.sourceAnalysisId != analysisId || !keep.contains(item));
+    _placements.removeWhere((item, _) => outdated(item));
+    _layerOrder.removeWhere(outdated);
+    // Önceki fotoğrafa bağlı katmanlar geri alma ile yeni fotoğrafa taşınamaz.
+    for (var i = 0; i < _undoStack.length; i++) {
+      _undoStack[i] = EditorSnapshot({
+        for (final entry in _undoStack[i].placements.entries)
+          if (!outdated(entry.key)) entry.key: entry.value,
+      });
+    }
+    _interactionStart = null;
+    for (final item in items) {
+      if (!_layerOrder.contains(item)) _layerOrder.add(item);
+      _placements.putIfAbsent(item, () => defaultPlacement(item));
+    }
+    _selectedItem = items.isEmpty
+        ? (_placements.containsKey(_selectedItem) ? _selectedItem : null)
+        : items.last;
+    notifyListeners();
   }
 
   void toggle(DecorItem item) {

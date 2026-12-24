@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 import torch
 from ultralytics import YOLOE
 
-from room_analyzer import WEIGHTS_DIR
+from room_analyzer import WEIGHTS_DIR, YOLO_LABEL_CONFIDENCE
 
 TARGETS = ("curtain", "draped fabric")
 PROTECTED = ("couch", "sofa", "chair", "dining table", "flowers", "flower arrangement", "flower")
@@ -126,7 +126,7 @@ class CurtainAnalyzer:
         # COCO TV kutusu yalnız yanlış perde adayını elemek için kullanılır.
         # Küçük bir TV’nin yanındaki geniş gerçek perde bu kuralla elenmez.
         tv_boxes = [item["xyxy"] for item in base["detection"]["detections"]
-                    if item["class_name"] == "tv" and item["confidence"] >= .35]
+                    if item["class_name"] == "tv" and item["confidence"] >= YOLO_LABEL_CONFIDENCE["tv"]]
         reliable = []
         semantic_tv = np.isin(semantic, ids({"television", "television receiver", "tv", "monitor"}))
         for row, raw in candidates:

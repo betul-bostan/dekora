@@ -79,10 +79,16 @@ class RoomPreview extends StatelessWidget {
                 photoRect != null && identical(roomPhoto, analysis!.photo)
                 ? roomOverlapWarning(analysis, photoRect, [
                     for (final entry in controller.placements.entries)
-                      if (entry.value.opacity > 0)
+                      if (entry.value.opacity > 0 &&
+                          entry.key.photoBounds == null)
                         _decorBounds(entry.key, entry.value, decorArea),
                   ])
                 : null;
+            final layers = paintOrder ?? controller.layerOrder;
+            final photoFirst = [
+              ...layers.where((item) => item.photoBounds != null),
+              ...layers.where((item) => item.photoBounds == null),
+            ];
             return Stack(
               key: const Key('designStack'),
               fit: StackFit.expand,
@@ -170,8 +176,11 @@ class RoomPreview extends StatelessWidget {
                       },
                     ),
                   ),
-                for (final item in paintOrder ?? controller.layerOrder)
-                  if (controller.placementOf(item) case final placement?)
+                for (final item in photoFirst)
+                  if (controller.placementOf(item) case final placement?
+                      when item.sourceAnalysisId == null ||
+                          item.sourceAnalysisId == analysis?.analysisId ||
+                          exportMode)
                     _PositionedDecor(
                       key: Key('layer-${item.name}'),
                       item: item,
@@ -237,6 +246,16 @@ class RoomPreview extends StatelessWidget {
 }
 
 Rect _decorBounds(DecorItem item, DecorPlacement placement, Rect area) {
+  if (item.photoBounds case final bounds?) {
+    return Rect.fromCenter(
+      center: Offset(
+        area.left + placement.x * area.width,
+        area.top + placement.y * area.height,
+      ),
+      width: bounds.width * area.width * placement.scale,
+      height: bounds.height * area.height * placement.scale,
+    );
+  }
   final (widthFraction, heightFraction, aspect) = switch (item) {
     _ when item.sampleCurtain != null || item.assetCategory == 'Fon Perde' => (
       .78,
@@ -331,6 +350,7 @@ class _PositionedDecor extends StatelessWidget {
           onPanCancel: interactive ? controller.endInteraction : null,
           child: DecoratedBox(
             key: Key('selection-${item.name}'),
+            position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               border: isSelected
                   ? Border.all(color: DekoraApp.gold, width: 2.5)
@@ -338,7 +358,9 @@ class _PositionedDecor extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Padding(
-              padding: EdgeInsets.all(isSelected ? 3 : 0),
+              padding: EdgeInsets.all(
+                isSelected && item.photoBounds == null ? 3 : 0,
+              ),
               child: art,
             ),
           ),
@@ -402,7 +424,7 @@ class DecorArt extends StatelessWidget {
       ),
       _ => Image.memory(
         item.cutoutPng ?? item.product!.png,
-        fit: BoxFit.contain,
+        fit: item.photoBounds == null ? BoxFit.contain : BoxFit.fill,
       ),
     };
     if (color == null ||
@@ -427,6 +449,7 @@ class DecorArt extends StatelessWidget {
       asset: item.assetPath,
       mask: mask,
       cutout: item.cutoutPng,
+      fill: item.photoBounds != null,
       target: switch (color) {
         0xffeee0be => const Color(creamFabricTone),
         0xffffacc9 => const Color(0xffe8aebc),

@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import 'package:dekora/editor/decor_item.dart';
+import 'package:dekora/editor/design_store.dart';
+import 'package:dekora/editor/editor_controller.dart';
+import 'package:dekora/editor/regional_decor_color.dart';
 import 'package:dekora/room_analysis/guided_cutout_dialog.dart';
 import 'package:dekora/room_analysis/room_analysis_client.dart';
 import 'package:dekora/room_analysis/room_analysis_page.dart';
@@ -60,4 +64,64 @@ void main() {
       findsNWidgets(2),
     );
   });
+  test(
+    'Onaylı SAM katmanı konumunu, maskesini ve rengini yerel kayıtta korur',
+    () {
+      const analysisId = '0123456789abcdef0123456789abcdef';
+      const candidateId = '0123456789ab-1122334455667788';
+      const bounds = Rect.fromLTRB(.15, .2, .85, .6);
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+      );
+      final jpeg = base64Decode(
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAEAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABAb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCagDqR/9k=',
+      );
+      final analysis = RoomAnalysis(
+        analysisId: analysisId,
+        size: const Size(4, 4),
+        photo: jpeg,
+        wallMask: null,
+        floorMask: null,
+        detections: const [],
+        cutouts: [RoomCutout(candidateId, bounds, png)],
+      );
+      const tint = 0xffeee0be;
+      final item = DecorItem.photoCutout(
+        candidateId,
+        png,
+        bounds.width / bounds.height,
+        photoBounds: bounds,
+        sourceAnalysisId: analysisId,
+      );
+      final editor = EditorController()..attachPhotoCutouts(analysisId, [item]);
+      addTearDown(editor.dispose);
+      expect(editor.selectedItem, item);
+      expect(supportsDecorColor(editor.selectedItem!), isTrue);
+      expect(editor.placementOf(item)?.x, closeTo(.5, 1e-9));
+      expect(editor.placementOf(item)?.y, closeTo(.4, 1e-9));
+      editor.personalize(item, tint: tint, opacity: 1);
+      final design = SavedDesign(
+        id: '1',
+        name: 'Perde',
+        placements: editor.placements,
+        layerOrder: editor.layerOrder,
+        localBackground: RoomDesignBackground(analysis, jpeg),
+      );
+      expect(design.toJson(), isNot(contains('localRoom')));
+      final restored = SavedDesign.fromJson(
+        jsonDecode(jsonEncode(design.toJson(includeLocalPhoto: true)))
+            as Map<String, dynamic>,
+      );
+      expect(restored.localBackground?.analysis.analysisId, analysisId);
+      expect(restored.localBackground?.photo, jpeg);
+      final restoredItem = restored.placements.keys.single;
+      expect(restoredItem.photoBounds, bounds);
+      expect(restoredItem.cutoutPng, png);
+      expect(restored.placements[restoredItem]?.tint, tint);
+      editor.attachPhotoCutouts('fedcba9876543210fedcba9876543210', []);
+      expect(editor.placementOf(item), isNull);
+      editor.undo();
+      expect(editor.placementOf(item), isNull);
+    },
+  );
 }

@@ -46,6 +46,7 @@ Future<Map<String, dynamic>> extractPhotoParts(
   Uint8List image, {
   List<Rect> boxes = const [],
   bool curtain = false,
+  String? analysisId,
 }) async {
   final client = http.Client();
   try {
@@ -62,6 +63,7 @@ Future<Map<String, dynamic>> extractPhotoParts(
         contentType: MediaType('image', isPng ? 'png' : 'jpeg'),
       ),
     );
+    if (analysisId != null) request.fields['analysis_id'] = analysisId;
     if (boxes.isNotEmpty) {
       if (curtain) request.fields['category'] = 'Fon Perde';
       request.fields['boxes'] = jsonEncode([
@@ -79,6 +81,11 @@ Future<Map<String, dynamic>> extractPhotoParts(
         result['detail'] is String
             ? result['detail'] as String
             : 'SAM kesiti hazırlanamadı.',
+      );
+    }
+    if (analysisId != null && result['analysisId'] != analysisId) {
+      throw const RoomAnalysisException(
+        'Kesit bu analiz fotoğrafına ait değil.',
       );
     }
     return result;

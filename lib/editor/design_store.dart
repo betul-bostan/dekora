@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../room_analysis/room_analysis_client.dart';
 import 'catalog_product.dart';
 import 'decor_item.dart';
 import 'editor_controller.dart';
@@ -15,6 +16,7 @@ class SavedDesign {
     required List<DecorItem> layerOrder,
     this.event,
     this.previewPng,
+    this.localBackground,
   }) : placements = Map.unmodifiable(placements),
        layerOrder = List.unmodifiable(layerOrder);
 
@@ -24,17 +26,28 @@ class SavedDesign {
   final List<DecorItem> layerOrder;
   final String? event;
   final Uint8List? previewPng;
+  final RoomDesignBackground? localBackground;
 
   Iterable<DecorItem> get _storedOrder => layerOrder.where(
     (item) => DecorItem.values.contains(item) || placements.containsKey(item),
   );
 
-  Map<String, Object> toJson() => {
+  Map<String, Object> toJson({bool includeLocalPhoto = false}) => {
     'version': 1,
     'id': id,
     'name': name,
     'event': ?event,
     if (previewPng case final png?) 'previewPng': base64Encode(png),
+    // Ham mekân fotoğrafı yalnız cihazdaki tasarım dosyasına yazılır.
+    if (includeLocalPhoto && localBackground != null)
+      'localRoom': {
+        'analysisId': localBackground!.analysis.analysisId,
+        'photo': base64Encode(localBackground!.analysis.photo),
+        'width': localBackground!.analysis.size.width,
+        'height': localBackground!.analysis.size.height,
+        'widthCm': ?localBackground!.widthCm,
+        'heightCm': ?localBackground!.heightCm,
+      },
     'layerOrder': _storedOrder.map((item) => item.name).toList(),
     'items': [
       for (final (z, item) in _storedOrder.indexed)
@@ -49,6 +62,15 @@ class SavedDesign {
             if (item.cutoutPng case final cutout?) ...{
               'cutoutPng': base64Encode(cutout),
               'cutoutAspectRatio': item.imageAspectRatio!,
+              if (includeLocalPhoto && item.photoBounds != null) ...{
+                'sourceAnalysisId': item.sourceAnalysisId,
+                'photoBounds': [
+                  item.photoBounds!.left,
+                  item.photoBounds!.top,
+                  item.photoBounds!.right,
+                  item.photoBounds!.bottom,
+                ],
+              },
             },
             'tint': ?placement.tint,
             'opacity': placement.opacity,
@@ -68,6 +90,9 @@ class SavedDesign {
         'Tasarım kaydı geçersiz veya sürümü desteklenmiyor.',
       );
     }
+    final room = json['localRoom'];
+    final roomId = room is Map<String, dynamic> ? room['analysisId'] : null;
+    final cutouts = <RoomCutout>[];
     final placements = <DecorItem, DecorPlacement>{};
     final byLayer = <int, DecorItem>{};
     for (final raw in json['items'] as List) {
@@ -107,10 +132,35 @@ class SavedDesign {
             png[3] != 71) {
           throw const FormatException('Kesit PNG biçiminde olmalı.');
         }
+        Rect? photoBounds;
+        if (raw['photoBounds'] case final List bounds?) {
+          if (raw['sourceAnalysisId'] != roomId ||
+              roomId is! String ||
+              bounds.length != 4 ||
+              !bounds.every(
+                (v) => v is num && v.isFinite && v >= 0 && v <= 1,
+              )) {
+            throw const FormatException('Kesit fotoğrafla eşleşmiyor.');
+          }
+          photoBounds = Rect.fromLTRB(
+            (bounds[0] as num).toDouble(),
+            (bounds[1] as num).toDouble(),
+            (bounds[2] as num).toDouble(),
+            (bounds[3] as num).toDouble(),
+          );
+          if (photoBounds.isEmpty) {
+            throw const FormatException('Kesit alanı geçersiz.');
+          }
+          cutouts.add(
+            RoomCutout(id.substring('photo-cutout-'.length), photoBounds, png),
+          );
+        }
         item = DecorItem.photoCutout(
           id.substring('photo-cutout-'.length),
           png,
           aspect.toDouble(),
+          photoBounds: photoBounds,
+          sourceAnalysisId: photoBounds == null ? null : roomId as String,
         );
       } else if (raw['product'] is Map<String, dynamic>) {
         item = DecorItem.catalog(
@@ -197,6 +247,47 @@ class SavedDesign {
     } else {
       throw const FormatException('Tasarım görseli geçersiz.');
     }
+    RoomDesignBackground? background;
+    if (room is Map<String, dynamic>) {
+      final data = room['photo'];
+      final width = room['width'];
+      final height = room['height'];
+      if (roomId is! String ||
+          !RegExp(r'^[a-f0-9]{32}$').hasMatch(roomId) ||
+          data is! String ||
+          data.length > 32 * 1024 * 1024 ||
+          width is! num ||
+          height is! num ||
+          !width.isFinite ||
+          !height.isFinite ||
+          width <= 0 ||
+          height <= 0 ||
+          width * height > 40000000) {
+        throw const FormatException('Kaydedilen oda fotoğrafı geçersiz.');
+      }
+      final photo = base64Decode(data);
+      if (photo.length < 3 ||
+          photo[0] != 0xff ||
+          photo[1] != 0xd8 ||
+          photo[2] != 0xff) {
+        throw const FormatException('Oda fotoğrafı JPEG biçiminde olmalı.');
+      }
+      final analysis = RoomAnalysis(
+        analysisId: roomId,
+        size: Size(width.toDouble(), height.toDouble()),
+        photo: photo,
+        wallMask: null,
+        floorMask: null,
+        detections: const [],
+        cutouts: List.unmodifiable(cutouts),
+      );
+      background = RoomDesignBackground(
+        analysis,
+        photo,
+        widthCm: (room['widthCm'] as num?)?.toDouble(),
+        heightCm: (room['heightCm'] as num?)?.toDouble(),
+      );
+    }
     return SavedDesign(
       id: json['id'] as String,
       name: json['name'] as String,
@@ -204,6 +295,7 @@ class SavedDesign {
       layerOrder: order,
       event: json['event'] is String ? json['event'] as String : null,
       previewPng: preview,
+      localBackground: background,
     );
   }
 }
@@ -246,13 +338,14 @@ class DesignStore {
 
   Future<void> save(SavedDesign design) async {
     // Validate before touching an existing saved design.
-    SavedDesign.fromJson(design.toJson());
+    final json = design.toJson(includeLocalPhoto: true);
+    SavedDesign.fromJson(json);
     final directory = await _directory();
     await directory.create(recursive: true);
     final target = File('${directory.path}/${design.id}.json');
     final pending = File('${target.path}.tmp');
     try {
-      await pending.writeAsString(jsonEncode(design.toJson()), flush: true);
+      await pending.writeAsString(jsonEncode(json), flush: true);
       // Same-directory rename is atomic on the target Android filesystem.
       await pending.rename(target.path);
     } finally {

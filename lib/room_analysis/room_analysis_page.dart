@@ -48,6 +48,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
           photo: _analysis.photo,
           aspectRatio: _analysis.size.aspectRatio,
           serviceBase: base,
+          analysisId: _analysis.analysisId,
           initialBox: index == null ? null : cutouts[index].bounds,
         ),
       );

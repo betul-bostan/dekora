@@ -93,6 +93,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     if (widget.background case final background?) {
       _roomBackground = background;
       _photoCurtainTint = null;
+      _attachRoomCutouts(background);
     }
     _controller.addListener(_refresh);
   }
@@ -113,6 +114,26 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       _photoCurtainSelected = false;
       _photoCurtainTint = null;
     });
+    _attachRoomCutouts(background);
+  }
+
+  List<DecorItem> _photoItems(RoomDesignBackground room) => [
+    for (final cutout in room.analysis.cutouts)
+      DecorItem.photoCutout(
+        cutout.id,
+        cutout.png,
+        cutout.bounds.width *
+            room.analysis.size.aspectRatio /
+            cutout.bounds.height,
+        photoBounds: room.generated ? null : cutout.bounds,
+        sourceAnalysisId: room.generated ? null : room.analysis.analysisId,
+      ),
+  ];
+
+  void _attachRoomCutouts(RoomDesignBackground room) {
+    final items = room.generated ? <DecorItem>[] : _photoItems(room);
+    _controller.attachPhotoCutouts(room.analysis.analysisId, items);
+    if (items.isNotEmpty) _catalogCategory = 'Diğer';
   }
 
   Future<void> _saveDesign() async {
@@ -174,6 +195,10 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       layerOrder: layers,
       event: _event,
       previewPng: cover,
+      localBackground:
+          placements.keys.any((item) => item.sourceAnalysisId != null)
+          ? _roomBackground
+          : null,
     );
     try {
       await _designStore.save(design);
@@ -202,7 +227,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _designId = design.id;
     _designName = design.name;
     _event = design.event ?? _event;
-    _roomBackground = null;
+    _roomBackground = design.localBackground;
+    if (_roomBackground != null) _catalogCategory = 'Diğer';
     _photoCurtainSelected = false;
     _photoCurtainTint = null;
     _controller.openDesign(design.placements, design.layerOrder);
@@ -292,15 +318,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
         ...DecorItem.sampleCurtains,
         ...DecorItem.values.where((item) => item.sampleCurtain == null),
       ],
-      if (_roomBackground case final room?)
-        for (final cutout in room.analysis.cutouts)
-          DecorItem.photoCutout(
-            cutout.id,
-            cutout.png,
-            cutout.bounds.width *
-                room.analysis.size.aspectRatio /
-                cutout.bounds.height,
-          ),
+      if (_roomBackground case final room?) ..._photoItems(room),
       ...products.map(DecorItem.catalog),
     ];
   }
@@ -992,7 +1010,11 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
               return _CatalogCard(
                 item: item,
                 isAdded: _controller.selectedItems.contains(item),
-                onTap: () => _controller.toggle(item),
+                onTap: () =>
+                    item.photoBounds != null &&
+                        _controller.placementOf(item) != null
+                    ? _controller.select(item)
+                    : _controller.toggle(item),
                 scale: s,
               );
             },

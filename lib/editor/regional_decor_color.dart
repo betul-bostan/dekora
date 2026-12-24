@@ -23,6 +23,7 @@ class RegionalDecorColor extends StatefulWidget {
     this.asset,
     this.mask,
     this.cutout,
+    this.fill = false,
     required this.target,
     required this.emissive,
     required this.original,
@@ -32,6 +33,7 @@ class RegionalDecorColor extends StatefulWidget {
   final String? asset;
   final String? mask;
   final Uint8List? cutout;
+  final bool fill;
   final Color target;
   final bool emissive;
   final Widget original;
@@ -149,6 +151,7 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
           widget.target,
           widget.emissive,
           _creamLevels,
+          widget.fill,
         ),
         child: const SizedBox.expand(),
       );
@@ -164,6 +167,7 @@ class _RegionPainter extends CustomPainter {
     this.targetColor,
     this.emissive,
     this.creamLevels,
+    this.fill,
   );
 
   final ui.FragmentShader shader;
@@ -172,12 +176,15 @@ class _RegionPainter extends CustomPainter {
   final Color targetColor;
   final bool emissive;
   final (double, double, double) creamLevels;
+  final bool fill;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final source = Size(original.width.toDouble(), original.height.toDouble());
-    final targetSize = applyBoxFit(BoxFit.contain, source, size).destination;
+    final targetSize = fill
+        ? size
+        : applyBoxFit(BoxFit.contain, source, size).destination;
     final target = Alignment.center.inscribe(targetSize, Offset.zero & size);
     // Kaynak ve bölge maskesi aynı koordinatlarda örneklenir.
     // Shader, sınır dışındaki pikselleri ve kaynak alfa değerini korur.
@@ -191,9 +198,12 @@ class _RegionPainter extends CustomPainter {
       ..setFloat(6, creamLevels.$1)
       ..setFloat(
         7,
-        targetColor == const Color(creamFabricTone) ? creamLevels.$2 : -1,
+        fill || targetColor == const Color(creamFabricTone)
+            ? creamLevels.$2
+            : -1,
       )
       ..setFloat(8, creamLevels.$3)
+      ..setFloat(9, fill ? 1.0 : 0.0)
       ..setImageSampler(0, original)
       ..setImageSampler(1, mask);
     canvas.save();
@@ -206,5 +216,6 @@ class _RegionPainter extends CustomPainter {
   bool shouldRepaint(_RegionPainter oldDelegate) =>
       oldDelegate.shader != shader ||
       oldDelegate.targetColor != targetColor ||
-      oldDelegate.emissive != emissive;
+      oldDelegate.emissive != emissive ||
+      oldDelegate.fill != fill;
 }

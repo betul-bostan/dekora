@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -10,6 +11,7 @@ class GuidedCutoutDialog extends StatefulWidget {
     required this.photo,
     required this.aspectRatio,
     this.source,
+    this.analysisId,
     this.curtain = false,
     required this.serviceBase,
     this.initialBox,
@@ -19,6 +21,7 @@ class GuidedCutoutDialog extends StatefulWidget {
   final Uint8List photo;
   final double aspectRatio;
   final Uint8List? source;
+  final String? analysisId;
   final bool curtain;
   final Uri serviceBase;
   final Rect? initialBox;
@@ -48,24 +51,68 @@ class _GuidedCutoutDialogState extends State<GuidedCutoutDialog> {
         widget.serviceBase,
         widget.source ?? widget.photo,
         curtain: widget.curtain,
+        analysisId: widget.analysisId,
         boxes: _boxes,
       );
-      final rows = result['candidates'] as List;
-      if (!mounted) return;
-      setState(() {
-        if (rows.isEmpty) {
-          _error =
-              'Bu alanlardan güvenilir kesit çıkmadı. Kutuları yeniden çiz.';
-        } else {
-          _preview = RoomCutout.fromJson(rows.first as Map<String, dynamic>);
+      final rows = result['candidates'];
+      if (rows is! List) throw const FormatException();
+      if (rows.isEmpty) {
+        if (mounted) {
+          setState(
+            () => _error =
+                'Bu alanlardan güvenilir kesit çıkmadı. Kutuları yeniden çiz.',
+          );
         }
-      });
+        return;
+      }
+      final parsed = RoomCutout.fromJson(rows.first as Map<String, dynamic>);
+      if (!RegExp(r'^[a-f0-9]{12}-[a-f0-9]{16}$').hasMatch(parsed.id) ||
+          ![
+            parsed.bounds.left,
+            parsed.bounds.top,
+            parsed.bounds.right,
+            parsed.bounds.bottom,
+          ].every((v) => v.isFinite && v >= 0 && v <= 1) ||
+          parsed.bounds.isEmpty ||
+          !await _hasCutoutAlpha(parsed.png)) {
+        throw const FormatException();
+      }
+      if (mounted) setState(() => _preview = parsed);
     } on RoomAnalysisException catch (error) {
       if (mounted) setState(() => _error = error.message);
-    } on FormatException {
-      if (mounted) setState(() => _error = 'Kesit yanıtı okunamadı.');
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Kesitin koordinatları veya şeffaflık maskesi geçersiz.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _hasCutoutAlpha(Uint8List png) async {
+    final codec = await ui.instantiateImageCodec(png);
+    try {
+      final frame = (await codec.getNextFrame()).image;
+      try {
+        final rgba = await frame.toByteData();
+        if (rgba == null) return false;
+        var transparent = false;
+        var visible = false;
+        for (var i = 3; i < rgba.lengthInBytes; i += 4) {
+          final alpha = rgba.getUint8(i);
+          transparent |= alpha == 0;
+          visible |= alpha >= 160;
+          if (transparent && visible) return true;
+        }
+        return false;
+      } finally {
+        frame.dispose();
+      }
+    } finally {
+      codec.dispose();
     }
   }
 

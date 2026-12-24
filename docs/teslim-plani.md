@@ -542,3 +542,8 @@ koltukla örtüşme uyarısı görüldü. F03 üç SAM adayı verdi ve ürün fo
 08'de canlı kamera ile yüzey arama görüldü. Sabitleme, düz yazı, yürüyüş,
 üç oturum, Galeri kaydı ve cihazlar arası aktarım fiziksel kabul bekliyor.
 
+
+
+## G09 — Yerel eşya kaldırma açık hatası
+
+A50’de 04 — Mekân Analizi ekranında Duvar ve Zemin açık, Eşyalar kapalıyken **Bu Mekânla Tasarla** seçimi bazı fotoğraflarda yamalı arka plan veriyor veya eşyalar kaldırılmadan kalıyor. Son A50 servis kayıtlarında Salon ve Kına isteği HTTP 422, Düğün isteği HTTP 200 döndürdü. HTTP 200 görsel kalite kabulü sayılmaz. **Durum açık.** Bu tur mevcut inpainting işlemini değiştirmedi.

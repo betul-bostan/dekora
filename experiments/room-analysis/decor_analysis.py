@@ -103,7 +103,36 @@ class DecorAnalyzer:
             (existing if self.primary is not None else set()), masks,
         )
         rows.extend(new)
+        if self.extra is not None:
+            self._find_opposite_flowers(photo, rows, masks)
         return rows
+
+    def _find_opposite_flowers(self, photo, rows, masks):
+        width, height = photo.size
+        side = {0 if (item.bounds[0] + item.bounds[2]) / (2 * width) <= .38 else 1
+                for item in rows if item.label in DECOR_CATEGORIES
+                and abs((item.bounds[0] + item.bounds[2]) / (2 * width) - .5) >= .12}
+        if len(side) != 1:
+            return
+        # YÖNTEM: Aynı YOLOE ve eşikle, eksik tarafta daha büyük model ölçeği
+        # kullanılır. Çakışma payı orta kenardaki çiçeği kesmemek içindir.
+        search_left = 1 in side
+        start = 0 if search_left else round(width * .48)
+        end = round(width * .52) if search_left else width
+        sample = photo.crop((start, 0, end, height))
+        for item in self._detect(self.extra, sample, DECOR_CATEGORIES, masks):
+            a, b, c, d = item.bounds
+            candidate = (a + start, b, c + start, d)
+            center = (candidate[0] + candidate[2]) / (2 * width)
+            if (search_left and center > .38) or (not search_left and center < .62):
+                continue
+            if any(duplicates_base(item.label, candidate, old.label, old.bounds) for old in rows):
+                continue
+            shifted = None
+            if item.mask is not None:
+                shifted = np.zeros((height, width), dtype=bool)
+                shifted[:, start:end] = item.mask
+            rows.append(DecorCandidate(item.label, item.class_id, item.confidence, candidate, shifted))
 
     @staticmethod
     def _detect(model, photo, allowed, masks):

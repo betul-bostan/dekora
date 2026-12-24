@@ -4,6 +4,7 @@ uniform vec2 uSize;
 uniform vec3 uTarget;
 uniform float uLight;
 uniform vec3 uCreamLevels;
+uniform float uPhotoRegion;
 uniform sampler2D uOriginal;
 uniform sampler2D uMask;
 out vec4 fragColor;
@@ -43,6 +44,17 @@ void main() {
         ? lowRange * contrast / (0.60 + abs(contrast))
         : (0.984 - targetY) * contrast / (0.42 + contrast));
     chroma = 1.0 - 0.62 * smoothstep(0.90, 0.985, tone);
+  }
+  // Fotoğraf kesitinde her renk kaynak kumaşın yerel ton dağılımından
+  // başlar. Kıvrımların farkı korunur, kaynak bordo tonu hedefe sızmaz.
+  if (uPhotoRegion > 0.5) {
+    float contrast = y < uCreamLevels.y
+        ? (y - uCreamLevels.y) / max(0.075, uCreamLevels.y - uCreamLevels.x)
+        : (y - uCreamLevels.y) / max(0.075, uCreamLevels.z - uCreamLevels.y);
+    float shadows = min(0.30, targetY * 0.80);
+    float lights = min(0.985 - targetY, mix(0.16, 0.28, smoothstep(0.12, 0.75, targetY)));
+    tone = targetY + contrast * (contrast < 0.0 ? shadows : lights) / (0.55 + abs(contrast));
+    chroma = smoothstep(0.012, 0.18, tone) * (1.0 - 0.55 * smoothstep(0.82, 0.985, tone));
   }
   vec3 shifted = clamp(vec3(tone) + (uTarget - vec3(targetY)) * chroma, 0.0, 1.0);
   fragColor = vec4(mix(source, shifted, mask) * original.a, original.a);
