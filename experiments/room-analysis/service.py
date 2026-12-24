@@ -22,7 +22,6 @@ from pydantic import BaseModel, Field, StrictBool
 from curtain_analysis import CurtainAnalyzer
 from decor_analysis import DECOR_EMBEDDINGS, LEGACY_EMBEDDINGS, DecorAnalyzer
 from gemini_room import GeminiEditError, edit_room
-from local_room_preview import PreviewUnavailable, generate_preview
 from room_analyzer import ImagePixelLimitError, InvalidImageError, ROOT, RoomAnalyzer
 from sam_parts import extract_parts
 
@@ -212,18 +211,15 @@ async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = N
         raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.") from None
     if body is not None and len(body.boundary) == 1:
         raise HTTPException(422, detail="Duvar–zemin sınırı için en az iki nokta işaretle.")
-    try:
-        async with state.analysis_lock:
-            image = await run_in_threadpool(
-                generate_preview, folder, body.selections if body else [], body.boundary if body else [],
-                result["detection"]["detections"],
-                auto_labels=None if body else result.get("segmentation", {}).get("semantic_labels_from_config", {}),
-            )
-    except PreviewUnavailable as error:
-        raise HTTPException(422, detail=str(error)) from None
-    except OSError:
-        raise HTTPException(422, detail="Analiz fotoğrafı okunamadı.") from None
-    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
+    # G09: geometri prototipi ve Big-LaMa çıktıları görsel kabulü geçmedi.
+    # Mevcut 04 akışı açık hata üzerinden orijinal fotoğraf seçeneğini sunar.
+    raise HTTPException(
+        422,
+        detail=(
+            "Otomatik boş mekân önizlemesi henüz görsel kalite onayını geçmedi. "
+            "Orijinal fotoğrafla devam edebilirsin."
+        ),
+    )
 
 
 @app.post("/analyze-room")

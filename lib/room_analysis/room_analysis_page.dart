@@ -246,7 +246,14 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
           scrollable: true,
           content: preview == null
               ? Text(reason!)
-              : Image.memory(preview, fit: BoxFit.contain),
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.memory(preview, fit: BoxFit.contain),
+                    const SizedBox(height: 8),
+                    const Text('Gizli duvar ve zemin yüzeyleri tahminidir.'),
+                  ],
+                ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

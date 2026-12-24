@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import service
-from local_room_preview import _make_mask
+from local_room_preview import PreviewUnavailable, _make_mask, generate_preview
 
 
 class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
@@ -51,6 +51,23 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
             cloud.assert_not_called()
             return response
 
+    async def test_service_rejects_previews_without_quality_approval(self):
+        for selection in (None, [[.14, .38, .48, .76]]):
+            with self.subTest(selection=selection):
+                response = await self.request(selection)
+                self.assertEqual(response.status_code, 422)
+                self.assertIn("Orijinal fotoğrafla devam", response.json()["detail"])
+                self.assertNotEqual(response.headers["content-type"], "image/png")
+
+    def experimental_preview(self, selections=None, boundary=None):
+        result = json.loads((self.folder / "result.json").read_text())
+        return generate_preview(
+            self.folder, selections or [], boundary or [],
+            result["detection"]["detections"],
+            auto_labels=result["segmentation"]["semantic_labels_from_config"]
+            if selections is None else None,
+        )
+
     async def test_automatic_preview_respects_silhouette_and_protected_window(self):
         y, x = np.mgrid[:180, :240]
         gray = np.where(y < 102, 178 + x/10, 80 + ((x+3*y) % 30) * 2)
@@ -72,9 +89,8 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
         result["detection"]["detections"][0]["class_name"] = "couch"
         path.write_text(json.dumps(result))
 
-        response = await self.request()
-        self.assertEqual(response.status_code, 200, response.text[:300])
-        with Image.open(BytesIO(response.content)) as output, Image.open(self.folder / "analysis_input.jpg") as photo:
+        preview = self.experimental_preview()
+        with Image.open(BytesIO(preview)) as output, Image.open(self.folder / "analysis_input.jpg") as photo:
             self.assertEqual(output.size, photo.size)
             changed = np.any(np.asarray(output) != np.asarray(photo), axis=-1)
         self.assertGreater(np.count_nonzero(changed & sofa), np.count_nonzero(sofa) * .65)
@@ -83,9 +99,8 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
 
         result["detection"]["detections"].append(result["detection"]["detections"][0])
         path.write_text(json.dumps(result))
-        overlap = await self.request()
-        self.assertEqual(overlap.status_code, 422)
-        self.assertIn("Üst üste görünen", overlap.json()["detail"])
+        with self.assertRaisesRegex(PreviewUnavailable, "Üst üste görünen"):
+            self.experimental_preview()
 
     async def test_same_photo_different_selections_and_preserved_exterior(self):
         with Image.open(self.folder / "analysis_input.jpg") as image:
@@ -93,10 +108,8 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
             size = image.size
         previews = []
         for selection in [(.14, .38, .48, .76), (.48, .38, .84, .76)]:
-            response = await self.request([selection], [[.08, .56], [.94, .56]])
-            self.assertEqual(response.status_code, 200, response.text[:300])
-            self.assertEqual(response.headers["content-type"], "image/png")
-            with Image.open(BytesIO(response.content)) as output:
+            preview = self.experimental_preview([selection], [[.08, .56], [.94, .56]])
+            with Image.open(BytesIO(preview)) as output:
                 self.assertEqual(output.size, size)
                 created = np.array(output)
             area = np.asarray(_make_mask(size, [selection])) > 0
@@ -107,9 +120,8 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reports_missing_texture_and_invalid_boundary(self):
         Image.new("L", (240, 180)).save(self.folder / "floor_mask.png")
-        response = await self.request([(.15, .40, .60, .76)], [[.08, .56], [.94, .56]])
-        self.assertEqual(response.status_code, 422)
-        self.assertIn("kullanılabilir zemin dokusu", response.json()["detail"])
+        with self.assertRaisesRegex(PreviewUnavailable, "kullanılabilir zemin dokusu"):
+            self.experimental_preview([(.15, .40, .60, .76)], [[.08, .56], [.94, .56]])
         invalid = await self.request([(.15, .40, .60, .76)], [[.08, .56]])
         self.assertEqual(invalid.status_code, 422)
         self.assertIn("en az iki nokta", invalid.json()["detail"])
