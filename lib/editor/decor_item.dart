@@ -101,9 +101,10 @@ class DecorItem {
     double aspect, {
     Rect? photoBounds,
     String? sourceAnalysisId,
+    String label = 'Seçili kesit',
   }) => DecorItem(
     'photo-cutout-$id',
-    'Seçili kesit',
+    label,
     Icons.crop_free,
     cutoutPng: png,
     photoBounds: photoBounds,

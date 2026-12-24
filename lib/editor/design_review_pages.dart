@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app/customer_bottom_menu.dart';
 import '../app/delivery_layout.dart';
 import '../app/delivery_store.dart';
+import '../room_analysis/cutout_alpha.dart';
 import '../room_analysis/room_analysis_client.dart';
 import 'catalog_product.dart';
 import 'decor_item.dart';
@@ -60,8 +61,24 @@ class _DecorColorPageState extends State<DecorColorPage> {
   late final _preview = EditorController()
     ..openDesign(widget.placements, widget.layerOrder);
 
-  bool get _canRecolor =>
-      widget.item == null || supportsDecorColor(widget.item!);
+  bool? _validSamMask;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.item?.cutoutPng case final png?) {
+      CutoutAlpha.load(png).then((mask) {
+        if (mounted) setState(() => _validSamMask = mask != null);
+      });
+    }
+  }
+
+  bool get _canRecolor {
+    final item = widget.item;
+    if (item == null) return true;
+    if (item.cutoutPng != null) return _validSamMask == true;
+    return supportsDecorColor(item);
+  }
 
   void _update(int? tint, double opacity) {
     setState(() {
@@ -217,10 +234,13 @@ class _DecorColorPageState extends State<DecorColorPage> {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            onPressed: () => Navigator.pop(context, (
-                              tint: _tint,
-                              opacity: _opacity,
-                            )),
+                            onPressed:
+                                widget.item?.cutoutPng != null && !_canRecolor
+                                ? null
+                                : () => Navigator.pop(context, (
+                                    tint: _tint,
+                                    opacity: _opacity,
+                                  )),
                             child: const Text('Rengi Uygula'),
                           ),
                           SizedBox(height: 18 * scale),
@@ -495,7 +515,11 @@ class _DecorColorPageState extends State<DecorColorPage> {
           SizedBox(width: 19 * s),
           Flexible(
             child: Text(
-              _canRecolor ? 'Bu renk için firma onayı gerekli.' : 'Bu üründe güvenilir bir bölge maskesi bulunamadı. Kaynak görsel korunur.',
+              widget.item?.cutoutPng != null && _validSamMask == null
+                  ? 'Kesit maskesi kontrol ediliyor.'
+                  : _canRecolor
+                  ? 'Bu renk için firma onayı gerekli.'
+                  : 'Bu üründe güvenilir bir bölge maskesi bulunamadı. Kaynak görsel korunur.',
               style: TextStyle(color: _burgundy, fontSize: 30 * s),
             ),
           ),

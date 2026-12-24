@@ -62,6 +62,7 @@ class SavedDesign {
             if (item.cutoutPng case final cutout?) ...{
               'cutoutPng': base64Encode(cutout),
               'cutoutAspectRatio': item.imageAspectRatio!,
+              'cutoutName': item.label,
               if (includeLocalPhoto && item.photoBounds != null) ...{
                 'sourceAnalysisId': item.sourceAnalysisId,
                 'photoBounds': [
@@ -132,6 +133,13 @@ class SavedDesign {
             png[3] != 71) {
           throw const FormatException('Kesit PNG biçiminde olmalı.');
         }
+        final rawName = raw['cutoutName'];
+        final label =
+            rawName is String &&
+                rawName.trim().isNotEmpty &&
+                rawName.length <= 60
+            ? rawName.trim()
+            : 'Seçili kesit';
         Rect? photoBounds;
         if (raw['photoBounds'] case final List bounds?) {
           if (raw['sourceAnalysisId'] != roomId ||
@@ -152,13 +160,19 @@ class SavedDesign {
             throw const FormatException('Kesit alanı geçersiz.');
           }
           cutouts.add(
-            RoomCutout(id.substring('photo-cutout-'.length), photoBounds, png),
+            RoomCutout(
+              id.substring('photo-cutout-'.length),
+              photoBounds,
+              png,
+              name: label,
+            ),
           );
         }
         item = DecorItem.photoCutout(
           id.substring('photo-cutout-'.length),
           png,
           aspect.toDouble(),
+          label: label,
           photoBounds: photoBounds,
           sourceAnalysisId: photoBounds == null ? null : roomId as String,
         );

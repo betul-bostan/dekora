@@ -118,13 +118,14 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   }
 
   List<DecorItem> _photoItems(RoomDesignBackground room) => [
-    for (final cutout in room.analysis.cutouts)
+    for (final cutout in room.analysis.approvedCutouts)
       DecorItem.photoCutout(
         cutout.id,
         cutout.png,
         cutout.bounds.width *
             room.analysis.size.aspectRatio /
             cutout.bounds.height,
+        label: cutout.name,
         photoBounds: room.generated ? null : cutout.bounds,
         sourceAnalysisId: room.generated ? null : room.analysis.analysisId,
       ),

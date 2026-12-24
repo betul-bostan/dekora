@@ -83,7 +83,8 @@ void main() {
         wallMask: null,
         floorMask: null,
         detections: const [],
-        cutouts: [RoomCutout(candidateId, bounds, png)],
+        cutouts: [RoomCutout(candidateId, bounds, png, name: 'Kına Perdesi')],
+        approvedCutoutIds: {candidateId},
       );
       const tint = 0xffeee0be;
       final item = DecorItem.photoCutout(
@@ -92,6 +93,7 @@ void main() {
         bounds.width / bounds.height,
         photoBounds: bounds,
         sourceAnalysisId: analysisId,
+        label: analysis.approvedCutouts.single.name,
       );
       final editor = EditorController()..attachPhotoCutouts(analysisId, [item]);
       addTearDown(editor.dispose);
@@ -116,6 +118,7 @@ void main() {
       expect(restored.localBackground?.photo, jpeg);
       final restoredItem = restored.placements.keys.single;
       expect(restoredItem.photoBounds, bounds);
+      expect(restoredItem.label, 'Kına Perdesi');
       expect(restoredItem.cutoutPng, png);
       expect(restored.placements[restoredItem]?.tint, tint);
       editor.attachPhotoCutouts('fedcba9876543210fedcba9876543210', []);

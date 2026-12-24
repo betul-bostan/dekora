@@ -2,8 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox, BoxHitTestResult;
 
 import '../app/dekora_app.dart';
+import '../room_analysis/cutout_alpha.dart';
 import '../room_analysis/room_analysis_client.dart';
 import 'catalog_product.dart';
 import 'decor_item.dart';
@@ -310,64 +312,98 @@ class _PositionedDecor extends StatelessWidget {
     if (placement.opacity != 1) {
       art = Opacity(opacity: placement.opacity, child: art);
     }
-    return Positioned.fromRect(
-      rect: bounds,
-      child: Semantics(
-        label: interactive ? '${item.label} katmanı' : null,
-        child: GestureDetector(
-          key: Key('decor-${item.name}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: interactive ? () => controller.select(item) : null,
-          onPanStart: interactive
-              ? (_) => controller.beginInteraction(item)
-              : null,
-          onPanUpdate: interactive
-              ? (details) {
-                  final current = controller.placementOf(item);
-                  if (current == null) return;
-                  final halfX = math.min(
-                    0.5,
-                    size.width / canvasSize.width / 2,
-                  );
-                  final halfY = math.min(
-                    0.5,
-                    size.height / canvasSize.height / 2,
-                  );
-                  controller.moveTo(
-                    item,
-                    x: (current.x + details.delta.dx / canvasSize.width).clamp(
-                      halfX,
-                      1 - halfX,
-                    ),
-                    y: (current.y + details.delta.dy / canvasSize.height).clamp(
-                      halfY,
-                      1 - halfY,
-                    ),
-                  );
-                }
-              : null,
-          onPanEnd: interactive ? (_) => controller.endInteraction() : null,
-          onPanCancel: interactive ? controller.endInteraction : null,
-          child: DecoratedBox(
-            key: Key('selection-${item.name}'),
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: isSelected
-                  ? Border.all(color: DekoraApp.gold, width: 2.5)
-                  : null,
-              borderRadius: BorderRadius.circular(8),
+    final layer = Semantics(
+      label: interactive ? '${item.label} katmanı' : null,
+      child: GestureDetector(
+        key: Key('decor-${item.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: interactive ? () => controller.select(item) : null,
+        onPanStart: interactive
+            ? (_) => controller.beginInteraction(item)
+            : null,
+        onPanUpdate: interactive
+            ? (details) {
+                final current = controller.placementOf(item);
+                if (current == null) return;
+                final halfX = math.min(0.5, size.width / canvasSize.width / 2);
+                final halfY = math.min(
+                  0.5,
+                  size.height / canvasSize.height / 2,
+                );
+                controller.moveTo(
+                  item,
+                  x: (current.x + details.delta.dx / canvasSize.width).clamp(
+                    halfX,
+                    1 - halfX,
+                  ),
+                  y: (current.y + details.delta.dy / canvasSize.height).clamp(
+                    halfY,
+                    1 - halfY,
+                  ),
+                );
+              }
+            : null,
+        onPanEnd: interactive ? (_) => controller.endInteraction() : null,
+        onPanCancel: interactive ? controller.endInteraction : null,
+        child: DecoratedBox(
+          key: Key('selection-${item.name}'),
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: isSelected
+                ? Border.all(color: DekoraApp.gold, width: 2.5)
+                : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(
+              isSelected && item.photoBounds == null ? 3 : 0,
             ),
-            child: Padding(
-              padding: EdgeInsets.all(
-                isSelected && item.photoBounds == null ? 3 : 0,
-              ),
-              child: art,
-            ),
+            child: art,
           ),
         ),
       ),
     );
+    final png = item.photoBounds == null ? null : item.cutoutPng;
+    return Positioned.fromRect(
+      rect: bounds,
+      child: !interactive || png == null
+          ? layer
+          : FutureBuilder<CutoutAlpha?>(
+              future: CutoutAlpha.load(png),
+              builder: (context, snapshot) => _CutoutHitTest(
+                mask: snapshot.data,
+                child: snapshot.data == null
+                    ? IgnorePointer(child: layer)
+                    : layer,
+              ),
+            ),
+    );
   }
+}
+
+class _CutoutHitTest extends SingleChildRenderObjectWidget {
+  const _CutoutHitTest({required this.mask, required super.child});
+
+  final CutoutAlpha? mask;
+
+  @override
+  _CutoutHitBox createRenderObject(BuildContext context) => _CutoutHitBox(mask);
+
+  @override
+  void updateRenderObject(BuildContext context, _CutoutHitBox renderObject) =>
+      renderObject.mask = mask;
+}
+
+class _CutoutHitBox extends RenderProxyBox {
+  _CutoutHitBox(this.mask);
+  CutoutAlpha? mask;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      !size.isEmpty &&
+      (mask?.contains(position.dx / size.width, position.dy / size.height) ??
+          false) &&
+      super.hitTest(result, position: position);
 }
 
 class DecorArt extends StatelessWidget {

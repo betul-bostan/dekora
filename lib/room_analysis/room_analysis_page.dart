@@ -35,6 +35,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
     final all = widget.analysis.detections;
     final kept = _analysis.detections.toSet();
     final cutouts = _analysis.cutouts.toList();
+    final approved = _analysis.approvedCutouts.map((part) => part.id).toSet();
     var keepCurtain = _analysis.curtain != null;
     Future<void> guide(
       BuildContext context,
@@ -53,18 +54,27 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
         ),
       );
       if (!context.mounted || result == null) return;
+      final name = await _nameCutout(
+        context,
+        index == null ? '' : cutouts[index].name,
+      );
+      if (!context.mounted || name == null) return;
+      final named = result.withName(name);
       update(() {
         if (index == null) {
-          if (!cutouts.any((part) => part.id == result.id)) cutouts.add(result);
+          if (!cutouts.any((part) => part.id == named.id)) {
+            cutouts.add(named);
+          }
         } else if (!cutouts.asMap().entries.any(
           (entry) => entry.key != index && entry.value.id == result.id,
         )) {
-          cutouts[index] = result;
+          if (approved.remove(cutouts[index].id)) approved.add(named.id);
+          cutouts[index] = named;
         }
       });
     }
 
-    final result = await showDialog<Set<RoomDetection>>(
+    final applied = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -90,15 +100,40 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                       update(() => keepCurtain = value == true),
                 ),
               for (final (index, part) in cutouts.indexed)
-                ListTile(
-                  leading: Image.memory(part.png, width: 35, height: 35),
-                  title: Text('Seçili kesit ${index + 1}'),
-                  onTap: () => guide(context, update, index),
-                  trailing: IconButton(
-                    tooltip: 'Kesiti kaldır',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => update(() => cutouts.removeAt(index)),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CheckboxListTile(
+                        secondary: Image.memory(
+                          part.png,
+                          width: 35,
+                          height: 35,
+                        ),
+                        title: Text(part.name),
+                        value: approved.contains(part.id),
+                        onChanged: (value) => update(() {
+                          if (value == true) {
+                            approved.add(part.id);
+                          } else {
+                            approved.remove(part.id);
+                          }
+                        }),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Kesiti düzenle',
+                      onPressed: () => guide(context, update, index),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Kesiti kaldır',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => update(() {
+                        cutouts.removeAt(index);
+                        approved.remove(part.id);
+                      }),
+                    ),
+                  ],
                 ),
               if (base == null) const Text(roomAnalysisUrlError),
               OutlinedButton(
@@ -115,27 +150,64 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
               child: const Text('Vazgeç'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, kept),
+              onPressed: () => Navigator.pop(context, true),
               child: const Text('Uygula'),
             ),
           ],
         ),
       ),
     );
-    if (mounted && result != null) {
+    if (mounted && applied == true) {
       setState(
         () => _analysis = widget.analysis.withDetections(
-          all.where(result.contains).toList(),
+          all.where(kept.contains).toList(),
           correctedCutouts: cutouts,
+          approvedCutouts: approved,
           keepCurtain: keepCurtain,
         ),
       );
     }
   }
 
+  Future<String?> _nameCutout(BuildContext context, String initial) {
+    var name = initial;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Parçayı Adlandır'),
+          content: TextFormField(
+            initialValue: initial,
+            autofocus: true,
+            maxLength: 60,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Parça adı'),
+            onChanged: (value) => refresh(() => name = value),
+            onFieldSubmitted: (_) {
+              if (name.trim().isNotEmpty) Navigator.pop(context, name.trim());
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: name.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, name.trim()),
+              child: const Text('Listeye Ekle'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _chooseBackground() async {
     final analysis = _analysis;
-    if (_objects || !_wall || !_floor) {
+    // Onaylanan SAM maskeleri özgün fotoğrafın görünür piksellerine aittir.
+    if (analysis.approvedCutouts.isNotEmpty || _objects || !_wall || !_floor) {
       Navigator.pop(context, RoomDesignBackground(analysis, analysis.photo));
       return;
     }
@@ -604,6 +676,8 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
         'Perde maskesi güvenilir bulunmadı.'
       else if (_analysis.curtainStatus == 'unavailable')
         'Perde analizi kullanılamadı.',
+      if (_analysis.approvedCutouts.isNotEmpty)
+        '${_analysis.approvedCutouts.length} onaylı parça orijinal fotoğrafla editöre aktarılır.',
     ].join(' ');
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 32 * s),

@@ -1,9 +1,9 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 
+import 'cutout_alpha.dart';
 import 'room_analysis_client.dart';
 
 class GuidedCutoutDialog extends StatefulWidget {
@@ -74,7 +74,7 @@ class _GuidedCutoutDialogState extends State<GuidedCutoutDialog> {
             parsed.bounds.bottom,
           ].every((v) => v.isFinite && v >= 0 && v <= 1) ||
           parsed.bounds.isEmpty ||
-          !await _hasCutoutAlpha(parsed.png)) {
+          await CutoutAlpha.load(parsed.png) == null) {
         throw const FormatException();
       }
       if (mounted) setState(() => _preview = parsed);
@@ -89,30 +89,6 @@ class _GuidedCutoutDialogState extends State<GuidedCutoutDialog> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<bool> _hasCutoutAlpha(Uint8List png) async {
-    final codec = await ui.instantiateImageCodec(png);
-    try {
-      final frame = (await codec.getNextFrame()).image;
-      try {
-        final rgba = await frame.toByteData();
-        if (rgba == null) return false;
-        var transparent = false;
-        var visible = false;
-        for (var i = 3; i < rgba.lengthInBytes; i += 4) {
-          final alpha = rgba.getUint8(i);
-          transparent |= alpha == 0;
-          visible |= alpha >= 160;
-          if (transparent && visible) return true;
-        }
-        return false;
-      } finally {
-        frame.dispose();
-      }
-    } finally {
-      codec.dispose();
     }
   }
 

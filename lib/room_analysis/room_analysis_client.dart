@@ -20,11 +20,19 @@ class RoomDetection {
 }
 
 class RoomCutout {
-  const RoomCutout(this.id, this.bounds, this.png);
+  const RoomCutout(
+    this.id,
+    this.bounds,
+    this.png, {
+    this.name = 'Seçili kesit',
+  });
+
+  RoomCutout withName(String value) => RoomCutout(id, bounds, png, name: value);
 
   final String id;
   final Rect bounds;
   final Uint8List png;
+  final String name;
 
   factory RoomCutout.fromJson(Map<String, dynamic> row) {
     final bounds = (row['bounds'] as List).cast<num>();
@@ -138,6 +146,7 @@ class RoomAnalysis {
     this.curtain,
     this.curtainStatus,
     this.cutouts = const [],
+    this.approvedCutoutIds,
   });
 
   final String analysisId;
@@ -149,10 +158,17 @@ class RoomAnalysis {
   final RoomCurtain? curtain;
   final String? curtainStatus;
   final List<RoomCutout> cutouts;
+  final Set<String>? approvedCutoutIds;
+
+  List<RoomCutout> get approvedCutouts => [
+    for (final part in cutouts)
+      if (approvedCutoutIds?.contains(part.id) ?? true) part,
+  ];
 
   RoomAnalysis withDetections(
     List<RoomDetection> corrected, {
     List<RoomCutout>? correctedCutouts,
+    Set<String>? approvedCutouts,
     bool keepCurtain = true,
   }) => RoomAnalysis(
     analysisId: analysisId,
@@ -164,6 +180,9 @@ class RoomAnalysis {
     curtain: keepCurtain ? curtain : null,
     curtainStatus: curtainStatus,
     cutouts: List.unmodifiable(correctedCutouts ?? cutouts),
+    approvedCutoutIds: approvedCutouts == null
+        ? approvedCutoutIds
+        : Set.unmodifiable(approvedCutouts),
   );
 }
 
