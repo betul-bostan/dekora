@@ -9,6 +9,7 @@ from transformers import CLIPTextConfig, CLIPTextModelWithProjection, CLIPTokeni
 from ultralytics import YOLOE
 
 from curtain_analysis import EMBEDDINGS, NAMES, TEXT_WEIGHT
+from decor_analysis import DECOR_EMBEDDINGS, DECOR_NAMES
 
 
 def load_text_weights(source: Path):
@@ -30,7 +31,7 @@ def load_text_weights(source: Path):
     return weights
 
 
-def prepare(source: Path, tokenizer: Path):
+def prepare(source: Path, tokenizer: Path, names=NAMES, destination=EMBEDDINGS):
     original = load_text_weights(source)
     config = CLIPTextConfig(
         hidden_size=512, intermediate_size=2048, projection_dim=512,
@@ -60,18 +61,22 @@ def prepare(source: Path, tokenizer: Path):
                 mapped[f"{dst}.self_attn.{proj}_proj.{suffix}"] = tensor
     encoder.load_state_dict(mapped)
     tokens = CLIPTokenizerFast(tokenizer_file=str(tokenizer))
-    ids = tokens(list(NAMES), padding=True, return_tensors="pt").input_ids
+    ids = tokens(list(names), padding=True, return_tensors="pt").input_ids
     model = YOLOE(TEXT_WEIGHT)
     model.model.eval()
     with torch.inference_mode():
         vectors = torch.nn.functional.normalize(encoder(input_ids=ids).text_embeds, dim=-1)
         embeddings = model.model.model[-1].get_tpe(vectors.unsqueeze(0)).cpu()
-    torch.save({"names": list(NAMES), "embeddings": embeddings}, EMBEDDINGS)
+    torch.save({"names": list(names), "embeddings": embeddings}, destination)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("safetensors", type=Path)
     parser.add_argument("tokenizer", type=Path)
+    parser.add_argument("--decor", action="store_true", help="Ek dekor için ayrı istem profili hazırla.")
     args = parser.parse_args()
-    prepare(args.safetensors, args.tokenizer)
+    if args.decor:
+        prepare(args.safetensors, args.tokenizer, DECOR_NAMES, DECOR_EMBEDDINGS)
+    else:
+        prepare(args.safetensors, args.tokenizer)

@@ -216,6 +216,22 @@ komutla yerel istem profilini bir kez hazırlayıp servisi yeniden başlat.
 .venv/bin/python prepare_curtain_prompts.py /tam/yol/open_clip_model.safetensors /tam/yol/tokenizer.json
 ```
 
+## Ek sehpa ve avize tespiti
+
+Aynı yerel YOLOE ağırlığı, ikinci bir istem profiliyle sehpa ve avize
+adayları üretir. Mevcut perde profili veya SegFormer çıktısı değişmez.
+Model ve metin kodlayıcı dosyaları hazırsa ek profili bir kez oluştur:
+
+```sh
+.venv/bin/python prepare_curtain_prompts.py weights/yoloe/open_clip_model.safetensors weights/yoloe/tokenizer.json --decor
+```
+
+Yerel `weights/yoloe/decor_prompts.pt` oluşturulduktan sonra servisi
+yeniden başlat. Dosya yoksa mevcut analiz akışı kullanılır. Gerçek
+fotoğraflardaki karşılaştırma ve kalan sınırlar [deney raporunda](G06_G07_REPORT.md).
+
+## İlk perde deneyinin sonuçları
+
 5 Aralık 2026 R06 deneyi, Mac CPU, 847 × 546. 1024 piksel giriş ve 0,06
 güven eşiğinde `curtain` 0,116 güvenle ana çapraz kumaşı buldu. Diğer hedef
 `draped fabric` de kullanıldı. Nihai HTTP analizinde bu hedef eşik üstü

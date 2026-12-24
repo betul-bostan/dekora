@@ -97,6 +97,7 @@ app.*.map.json
 # Private customer room-analysis inputs and generated model results.
 /experiments/room-analysis/raw/*
 !/experiments/room-analysis/raw/.gitkeep
+/experiments/room-analysis/test-images/
 /experiments/room-analysis/output/*
 !/experiments/room-analysis/output/.gitkeep
 /experiments/room-analysis/inputs.local.md

@@ -304,6 +304,8 @@ Future<RoomAnalysis> _sendAnalysis(
       'couch' => 'Koltuk',
       'chair' => 'Sandalye',
       'dining table' => 'Masa',
+      'coffee table' => 'Sehpa',
+      'chandelier' => 'Avize',
       'potted plant' => 'Saksı Bitkisi',
       final String name => name,
       _ => throw const FormatException('Geçersiz eşya sınıfı.'),

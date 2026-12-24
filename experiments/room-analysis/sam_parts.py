@@ -14,6 +14,7 @@ import torch
 from transformers import SamModel, SamProcessor
 
 from curtain_analysis import IMAGE_SIZE, TEXT_WEIGHT
+from decor_analysis import DECOR_LABELS, already_detected
 from room_analyzer import ROOT, YOLO_WEIGHT_NAME
 
 MODEL = "facebook/sam-vit-base"
@@ -31,6 +32,7 @@ LABELS = {
     "flower arrangement": ("Çiçek Aranjmanı", "Çiçek"),
     "flowers": ("Çiçek", "Çiçek"),
     "flower": ("Çiçek", "Çiçek"),
+    **{key: (label, "Diğer") for key, label in DECOR_LABELS.items()},
 }
 CONFIDENCE = {
     "curtain": .18, "draped fabric": .18, "couch": .40, "sofa": .40,
@@ -159,8 +161,18 @@ def _valid(mask, score):
     return score >= .80 and .002 < mask.mean() < .80
 
 
-def _automatic(photo, yolo, yoloe):
+def _automatic(photo, yolo, yoloe, decor=None):
     detections = _detections(photo, yolo, yoloe)[:10]
+    if decor is not None:
+        for item in decor.detect(photo, masks=True)[:4]:
+            if item.label == "coffee table" and any(
+                old.label in {"dining table", "coffee table"} and already_detected(item.bounds, old.bounds)
+                for old in detections
+            ):
+                continue
+            detections.append(Detection(
+                item.label, item.class_id, item.confidence, item.bounds, TEXT_WEIGHT.name, item.mask,
+            ))
     accepted = []
     features = []
     if detections:
@@ -235,13 +247,13 @@ def _guided(photo, boxes):
     return [(combined, None)] if combined.any() else []
 
 
-def extract_parts(source, boxes=None, yolo=None, yoloe=None):
+def extract_parts(source, boxes=None, yolo=None, yoloe=None, decor=None):
     started = time.perf_counter()
     with Image.open(BytesIO(source)) as raw:
         photo = ImageOps.exif_transpose(raw).convert("RGB")
     photo.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
     width, height = photo.size
-    accepted = _automatic(photo, yolo, yoloe) if boxes is None else _guided(photo, boxes)
+    accepted = _automatic(photo, yolo, yoloe, decor) if boxes is None else _guided(photo, boxes)
     source_id = sha256(source).hexdigest()[:12]
     candidates = []
     for mask, detection in accepted:

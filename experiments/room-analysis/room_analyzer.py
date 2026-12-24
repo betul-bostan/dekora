@@ -317,6 +317,7 @@ class RoomAnalyzer:
         *,
         max_pixels: int,
         source_name: str | None = None,
+        decor=None,
     ) -> dict[str, Any]:
         total_start = time.perf_counter()
         image, source_info = load_oriented_image(data, max_pixels=max_pixels)
@@ -394,6 +395,29 @@ class RoomAnalyzer:
         seg_overlay = overlay_segments(image, masks)
         seg_overlay.save(segmentation_path, quality=94)
 
+        extra_seconds = None
+        if decor is not None:
+            from decor_analysis import DECOR_LABELS, TEXT_WEIGHT, already_detected
+
+            # Ek kutular yalnız görünür nesne sonuçlarına eklenir. Yukarıda
+            # hesaplanan duvar ve zemin maskeleri COCO tabanıyla aynı kalır.
+            start = time.perf_counter()
+            for item in decor.detect(image, masks=False):
+                if item.label == "coffee table" and any(
+                    old["class_name"] in {"dining table", "coffee table"}
+                    and already_detected(item.bounds, old["xyxy"])
+                    for old in detections
+                ):
+                    continue
+                detections.append({
+                    "class_id": item.class_id,
+                    "class_name": item.label,
+                    "confidence": item.confidence,
+                    "xyxy": list(item.bounds),
+                    "model": TEXT_WEIGHT.name,
+                })
+            extra_seconds = time.perf_counter() - start
+
         draw_detections(image, detections).save(yolo_path, quality=94)
         draw_detections(seg_overlay, detections).save(combined_path, quality=94)
         validation = validate_outputs(analysis_size, masks, detections)
@@ -451,6 +475,12 @@ class RoomAnalyzer:
             },
             "environment": self.environment,
         }
+        if extra_seconds is not None:
+            result["detection"]["complementary_classes"] = list(DECOR_LABELS)
+            result["detection"]["limitation"] = (
+                "COCO genel sınıfları ve doğrulanmış ek YOLOE istemleri. Katalog ürünü tanımlanmaz."
+            )
+            result["timings"]["yoloe_decor_inference_and_postprocess_seconds"] = extra_seconds
         (output_dir / "result.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8"
         )

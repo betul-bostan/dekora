@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool
 
 from curtain_analysis import CurtainAnalyzer
+from decor_analysis import DECOR_EMBEDDINGS, DecorAnalyzer
 from gemini_room import GeminiEditError, edit_room
 from local_room_preview import PreviewUnavailable, generate_preview
 from room_analyzer import ImagePixelLimitError, InvalidImageError, ROOT, RoomAnalyzer
@@ -50,6 +51,7 @@ class ServiceState:
         self.analyzer: RoomAnalyzer | None = None
         self.model_error: str | None = None
         self.curtain: CurtainAnalyzer | None = None
+        self.decor: DecorAnalyzer | None = None
         # Bu cihazda ağır CPU çıkarımları tek sıra halinde çalışır. Böylece aynı
         # model örneklerinin eşzamanlı kullanımı ve bellek baskısı sınırlandırılır.
         self.analysis_lock = asyncio.Lock()
@@ -73,6 +75,11 @@ async def lifespan(_: FastAPI):
             state.curtain = await run_in_threadpool(CurtainAnalyzer)
         except Exception as error:
             logging.getLogger(__name__).warning("YOLOE perde modeli hazır değil: %s", error)
+        if DECOR_EMBEDDINGS.is_file():
+            try:
+                state.decor = await run_in_threadpool(DecorAnalyzer)
+            except Exception as error:
+                logging.getLogger(__name__).warning("YOLOE ek dekor profili hazır değil: %s", error)
     yield
     state.status = "stopped"
 
@@ -126,6 +133,7 @@ async def sam_extract_parts(
                 extract_parts, source, rectangles,
                 state.analyzer.yolo_model if state.analyzer else None,
                 state.curtain.model if state.curtain else None,
+                state.decor,
             )
     except (OSError, RuntimeError, ValueError):
         raise HTTPException(503, detail="Yerel SAM kesiti hazırlanamadı. Model önbelleğini ve fotoğrafı kontrol et.") from None
@@ -249,6 +257,7 @@ async def analyze_room(file: UploadFile = File(...)) -> dict[str, Any]:
                 output_dir,
                 max_pixels=MAX_IMAGE_PIXELS,
                 source_name=safe_source_name,
+                decor=state.decor,
             )
     except InvalidImageError:
         raise

@@ -31,3 +31,62 @@ Tablo Mac CPU üzerindeki çıkarım ve son işlem sürelerini gösterir. Üç �
 - Son düğün organizatör denemesi 37,27 sn sürdü. Koltuk (0,85) ve dört adsız aday döndü. Süs iskeletine sandalye etiketi verilmedi. Bütün çiçek kemeri ve aydınlatma hâlâ ayrı otomatik ürün olarak çıkmadı. Bazı adsız adaylar arka plan parçalarını içeriyor; bunlar kullanıcı onayı gerektiriyor.
 
 Yeni debug APK bir defa derlendi ve A50’de açıldı. Son servis `127.0.0.1:8767` üzerinde açık, USB yönlendirmesinde A50 `/health` isteği HTTP 200 döndürdü. Hedefli Flutter testi adsız kesitin seçimini ve kalıcı kayıt dönüşünü doğruladı. Üç fotoğrafın analiz ve kesit çıktıları gerçek yerel servis üzerinden alındı.
+
+## Açık kelime dağarcıklı tespit değerlendirmesi
+
+Önceki tablodaki R06 analiz JPEG'i ve ışıklı kemer örneği tarihsel deneme girdileri. Bu karşılaştırma için A50'deki Salon dosyasının SHA-256 değeri eşleştirildi. Kullanıcı Kına ve Düğün için A50'de kullandığı özgün dosyaları sağladı.
+
+| Örnek | Dosya | SHA-256 |
+|---|---|---|
+| Salon | `raw/R02.jpg` | `e41b2ed7e12f3022e01c3808c372d2c0a6b0acccc3b2362187f2b70904bac175` |
+| Kına | `test-images/R05_Kina.png` | `8c3d1ca3cebd16890e88cbe09070a9bcdd185eb4c273e0f5f2c5a2838c530040` |
+| Düğün | `test-images/R06_Dugun.png` | `dc971dcedb64cbd80d6eff7da11de89d86524d1c03a1f9f8cd8cfed74396b66a` |
+
+| Seçenek | Yerel durum | Boyut ve çıkarım maliyeti |
+|---|---|---|
+| YOLO11n | Mevcut COCO tabanı, Ultralytics 8.3.235 | Ağırlık 5,35 MiB. R02'de önceki Mac CPU çıkarımı ve son işlemi 2,38 sn. |
+| YOLOE 11s Seg | Yerel ağırlık ve MobileCLIP metin kodlayıcısı hazır. Metin istemleri dekor sınıflarını genişletebilir. | Tespit ve segmentasyon ağırlığı yaklaşık 27 MiB. Genişletilmiş metin profili ayrı hazırlanabilir. |
+| YOLO-World S v2 | Ultralytics 8.3.235 içinde yükleyici mevcut. Yeni metin sınıflarını hazırlayan uygulama yolu CLIP ViT-B/32 kullanıyor. | Resmî sürümde `yolov8s-worldv2.pt` 25.923.032 bayt, yaklaşık 24,7 MiB. S modeli için yayımlanan 640 piksel maliyeti yaklaşık 12,7 milyon parametre ve 51 GFLOP. CLIP ve SAM bu değerlere dahil değil. Apple Silicon üzerinde yerel ARM64 CPU ile ölçüldü. |
+
+YOLO-World'ün araştırma deposu GPL-3.0 lisanslı. Burada değerlendirilen Ultralytics uygulaması ve resmî ağırlıkları için Ultralytics AGPL-3.0 ve Enterprise koşullarını yayımlıyor. Dağıtım değerlendirmesinde kullanılan ağırlığın ve metin kodlayıcısının koşulları da ayrı ele alınmalı. [YOLO-World araştırma deposu lisansı](https://github.com/AILab-CVC/YOLO-World/blob/master/LICENSE) · [Ultralytics lisans koşulları](https://www.ultralytics.com/license) · [YOLO-World model belgeleri](https://docs.ultralytics.com/models/yolo-world/) · [Resmî ağırlık sürümü](https://github.com/ultralytics/assets/releases/tag/v8.3.0) · [Model ölçüleri](https://github.com/ultralytics/ultralytics/blob/main/docs/model_data.py) · [YOLOE belgeleri](https://docs.ultralytics.com/models/yoloe/)
+
+Tarihsel tablodaki ölçümler mevcut x86_64 servis ortamına ait. Yeni karşılaştırma aynı Mac’te ayrı ARM64 Python 3.11.14 ortamında, PyTorch 2.7.1, Ultralytics 8.3.235 ve CPU kullanılarak yapıldı. YOLO-World ve CLIP yerel ARM64 CPU’da birlikte çalıştı. MPS çıkarımı ölçülmedi. [Apple PyTorch Metal desteği](https://developer.apple.com/metal/pytorch/)
+
+### Üç özgün fotoğrafta ölçüm
+
+Bütün tespitler EXIF dönüşümü uygulanmış, en uzun kenarı en fazla 1600 piksel olan aynı görselden üretildi. Temel adaylar mevcut `sam_parts.py` sınıf eşiklerinden geçti. YOLO-World ve geniş YOLOE profili için güven eşiği 0,30, sınıflar arası NMS örtüşme eşiği 0,55. Model girişleri sırasıyla 640 ve 1024 piksel. İstemlerin tam listesi `decor_analysis.py` içinde. YOLO-World karşılaştırmasında aynı liste, `cross draped fabric` yerine `draped fabric` ve `LED sign` yerine `neon sign` ifadeleriyle kullanıldı.
+
+| Fotoğraf | Mevcut YOLO11n + YOLOE | YOLO-World S v2 | Geniş YOLOE profili |
+|---|---|---|---|
+| Salon | Koltuk, iki başlıca sandalye, yemek masası ve vazo kutuları. Sandalye ve masa tekrarı, vazoya farklı etiketler. Perde, sarkıt ve iki sehpa eksik. | İki doğru sehpa kutusu, yemek masası ve sandalyeler. Normal koltuğa yanlış `ornate loveseat` etiketi ve tekrarlanan küçük kutu. Vazoyu saksı bitkisi saydı. İki sehpa SAM kabulünden geçmedi. | İki ayrı sehpa doğru ve her biri SAM kabulünden geçti. Koltuk ve sandalyeler görüldü. Vazo etiketi ile sandalye tekrarı bu profilin canlıya alınmayan sonuçları. Perde ve sarkıt eksik. |
+| Kına | Taht koltuk olarak bulundu. Sağ ve sol çiçekler ayrı aday verildi. Çapraz tül, sehpa, avize ve fenerler eksik. | Dekoratif koltuğun tam kutusu ve sehpa doğru. Sehpa SAM kabulünden geçti. Tül, avize, çiçek standları ve fenerler eksik. | Sehpa ve avize doğru, ikisi de SAM kabulünden geçti. Dekoratif koltuk kutusu doğru. Tül ve fenerler eksik. |
+| Düğün | Koltuk ve iki oturma nesnesi doğru. Çiçek kemeri genel aranjman olarak çıktı, sağ standda parçalı ve örtüşen kutular var. Beyaz perde, sehpa ve avize eksik. | Sehpa, avize, koltuk ve iki sandalye kutusu doğru. Avize ve sehpa SAM kabulünden geçmedi. Çiçek kemeri, standlar ve perde eksik. | Sehpa ve avize doğru, ikisi de SAM kabulünden geçti. Koltuk ve iki sandalye de doğru. Perde, çiçek kemeri ve standlar bu ek profilde çıkmadı. |
+
+| Fotoğraf | Temel tespit sn | YOLO-World sn | Geniş YOLOE sn | Temel / YOLO-World ek / geniş YOLOE SAM sn |
+|---|---:|---:|---:|---:|
+| Salon | 1,30 | 0,27 | 1,55 | 12,62 / 1,02 / 15,57 |
+| Kına | 1,70 | 0,40 | 1,03 | 19,83 / 0,66 / 22,77 |
+| Düğün | 2,13 | 1,17 | 1,23 | 23,48 / 0,93 / 11,52 |
+
+YOLO-World SAM süresi aynı fotoğrafın önceden hesaplanmış görüntü kodlamasını kullanan ek maske çözüm süresi. Diğer iki SAM sütununda görüntü kodlama dahil. Bunlar tek çalıştırmadaki Mac ölçümleri. Model hazırlığı ayrı ölçüldü: mevcut tespit modelleri 0,54 sn, YOLO-World ve sözlüğü 11,79 sn, SAM 0,19 sn. YOLO-World ağırlığı SHA-256 `9b2c17ab6124a913e9b3a5c170617920d91b0f01111a8479da69f00e2cf27792`. CLIP ViT-B/32 ağırlığı SHA-256 `40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af`. Deneydeki Ultralytics CLIP uyarlaması AGPL-3.0, OpenAI CLIP proje deposu MIT lisansı yayımlıyor. [Ultralytics CLIP lisansı](https://github.com/ultralytics/CLIP/blob/main/LICENSE) · [OpenAI CLIP lisansı](https://github.com/openai/CLIP/blob/main/LICENSE)
+
+Karşılaştırmada geniş YOLOE, yeni altı nesneyi (dört sehpa, iki avize) SAM kesitiyle destekledi. YOLO-World, yeni nesnelerden Kına sehpasını SAM ile destekledi ve Salon koltuğunu yüksek güvenle yanlış adlandırdı. Bu nedenle canlı serviste mevcut YOLOE ağırlığı için yalnız sehpa ve avize çıktıları eklendi. Perde ve çiçek akışları mevcut modellerde kalıyor. Balon, balon kemeri, özel pano ve LED yazısı bu üç görüntüde doğrulanmadı. Fotoğraflarda görünen ince ayak, kristal ve stand boşluklarında yer yer eksik piksel veya arka plan bulaşması var. Üç örnekten genel doğruluk oranı çıkarılmadı.
+
+### Canlı uygulama noktaları
+
+- `decor_analysis.py` → `DecorAnalyzer.detect`: Yerel, önceden hazırlanmış profil ve mevcut YOLOE ağırlığı ek adayları çıkarır. Kutu koordinatları kaynak fotoğrafa geri ölçeklenir.
+- `room_analyzer.py` → `RoomAnalyzer.analyze_bytes`: Ek kutular, SegFormer duvar ve zemin maskeleri hesaplandıktan sonra eklenir. 04 mevcut katmanda Türkçe Sehpa ve Avize adlarını gösterir.
+- `sam_parts.py` → `_automatic`: Temel YOLO/SAM adayları korunur. Ek adaylar aynı görüntü kodlaması ve mevcut maske doğrulamasıyla işlenir, örtüşen kesitler elenir. 04 ve 14 mevcut `/extract-parts` yolunu kullanır. Elle seçim de aynı serviste çalışır.
+- Fotoğraflar, sayısal sonuçlar ve karşılaştırma görselleri Git dışında. Yerel sonuç klasörü `output/g06-g07-open-vocabulary/`.
+
+### Servis ve A50 doğrulaması
+
+Mevcut servis ortamında üç özgün fotoğraf hem `/analyze-room` hem `/extract-parts` üzerinden HTTP 200 döndürdü. Üçünde kaynak hash’i, kutu ve maske boyutları doğrulandı. Yeni SAM adaylarında fotoğrafa bağlı kimlik, normalleştirilmiş kutu ve gerçek PNG şeffaflığı kontrol edildi. Salon R02’nin duvar ve zemin PNG dosyaları önceki çalıştırmayla bayt düzeyinde eşleşti.
+
+| Fotoğraf | Doğrulanan ek kutu ve kesit | Oda analizi sn | Ek YOLOE sn | Otomatik SAM isteği sn |
+|---|---|---:|---:|---:|
+| Salon | 2 sehpa | 48,41 | 8,85 | 86,23 |
+| Kına | 1 sehpa, 1 avize | 10,18 | 3,89 | 51,57 |
+| Düğün | 1 sehpa, 1 avize | 10,47 | 3,78 | 56,27 |
+
+Bu satırlar Rosetta CPU üzerinde tek HTTP isteklerine ait. İlk Salon ölçümü Android derlemesiyle aynı zamana denk geldi. Debug APK bir kez derlendi ve A50’de ön planda açıldı. A50’den USB yönlendirmesiyle 8767 sağlık isteği HTTP 200 döndürdü. Üç görselin model ve kesit doğrulaması servis üzerinden yapıldı. Telefon ekranında görsel kabul bekliyor.
