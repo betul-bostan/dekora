@@ -8,6 +8,8 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import uuid4
@@ -17,6 +19,7 @@ from fastapi.concurrency import run_in_threadpool
 import httpx
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 from pydantic import BaseModel, Field, StrictBool
 
 from curtain_analysis import CurtainAnalyzer
@@ -27,6 +30,7 @@ from sam_parts import extract_parts
 
 
 SERVICE_OUTPUT_DIR = ROOT / "output" / "service"
+ROOM_PREVIEW_REVIEW_DIR = ROOT / "output" / "g09-reviewed"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
@@ -113,8 +117,6 @@ async def sam_extract_parts(
         # SAM rehberleri 04’te gösterilen EXIF sonrası fotoğrafa aittir.
         if canonical != source:
             raise HTTPException(409, detail="Seçim bu analiz fotoğrafına ait değil.")
-    from io import BytesIO
-    from PIL import Image
     try:
         with Image.open(BytesIO(source)) as photo:
             if photo.format not in {"JPEG", "PNG"}:
@@ -211,15 +213,46 @@ async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = N
         raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.") from None
     if body is not None and len(body.boundary) == 1:
         raise HTTPException(422, detail="Duvar–zemin sınırı için en az iki nokta işaretle.")
-    # G09: geometri prototipi ve Big-LaMa çıktıları görsel kabulü geçmedi.
-    # Mevcut 04 akışı açık hata üzerinden orijinal fotoğraf seçeneğini sunar.
-    raise HTTPException(
-        422,
-        detail=(
-            "Otomatik boş mekân önizlemesi henüz görsel kalite onayını geçmedi. "
-            "Orijinal fotoğrafla devam edebilirsin."
-        ),
-    )
+    source = folder / "analysis_input.jpg"
+    if not source.is_file():
+        raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
+    if body is not None:
+        raise HTTPException(422, detail=(
+            "Bu alan seçimi için onaylı yerel önizleme yok. Orijinal fotoğrafla devam edebilirsin."
+        ))
+    return await run_in_threadpool(_reviewed_room_preview, source, result)
+
+
+def _reviewed_room_preview(source: Path, result: dict[str, Any]) -> Response:
+    fallback = "Orijinal fotoğrafla devam edebilirsin."
+    digest = result.get("source_sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise HTTPException(422, detail=f"Fotoğrafın doğrulanmış önizlemesi yok. {fallback}")
+    folder = ROOM_PREVIEW_REVIEW_DIR / digest
+    try:
+        review = json.loads((folder / "review.json").read_text())
+        # Görsel kabul yalnız aynı yönü düzeltilmiş girdi ve incelenen çıktı
+        # için geçerli. Başka bir fotoğraf veya sonradan değişen PNG sunulmaz.
+        if review.get("analysis_sha256") != sha256(source.read_bytes()).hexdigest():
+            raise ValueError
+        if review.get("verdict") == "rejected":
+            reason = review.get("reason")
+            if isinstance(reason, str) and reason.strip():
+                raise HTTPException(422, detail=f"{reason.strip()} {fallback}")
+        if review.get("verdict") != "approved":
+            raise ValueError
+        png = (folder / "lama.png").read_bytes()
+        if review.get("preview_sha256") != sha256(png).hexdigest():
+            raise ValueError
+        with Image.open(BytesIO(png)) as image:
+            if image.format != "PNG" or list(image.size) != result.get("analysis_size_wh"):
+                raise ValueError
+            image.verify()
+    except (OSError, ValueError, AttributeError, SyntaxError):
+        raise HTTPException(422, detail=(
+            f"Bu fotoğraf için görsel kontrolden geçmiş yerel önizleme yok. {fallback}"
+        )) from None
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/analyze-room")

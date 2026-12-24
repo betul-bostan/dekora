@@ -1,6 +1,8 @@
 """G09 deneyinde mevcut maskeleri birleştirip Big-LaMa kalitesini ölç."""
 
 import argparse
+from collections import Counter
+from hashlib import sha256
 import json
 import platform
 from pathlib import Path
@@ -75,7 +77,7 @@ def removal_mask(photo, semantic, labels, detections, decor, curtain=None):
     semantic_pixels = int(combined.sum())
     if curtain is not None:
         combined |= np.asarray(curtain.resize(working.size, Image.Resampling.NEAREST)) > 127
-    yoloe = decor.detect(working, masks=True, occluders=True)
+    yoloe = decor.detect(working, masks=True, room_removal=True)
     for candidate in yoloe:
         if candidate.mask is not None:
             combined |= candidate.mask
@@ -96,11 +98,18 @@ def removal_mask(photo, semantic, labels, detections, decor, curtain=None):
 
     narrow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     mask = cv2.morphologyEx(combined.astype(np.uint8), cv2.MORPH_CLOSE, narrow)
-    mask = cv2.dilate(mask, narrow, iterations=2)
+    # Kesişen kumaş ve ince stand parçalarının arasındaki küçük kapalı
+    # delikler, modelin referans alacağı dekor kalıntılarına dönüşmesin.
+    count, islands, stats, _ = cv2.connectedComponentsWithStats(1 - mask)
+    edge = set(np.concatenate([islands[0], islands[-1], islands[:, 0], islands[:, -1]]))
+    for label in range(1, count):
+        if label not in edge and stats[label, cv2.CC_STAT_AREA] <= mask.size * .0006:
+            mask[islands == label] = 1
+    mask = cv2.dilate(mask, narrow, iterations=3)
     image = Image.fromarray(mask * 255).resize(photo.size, Image.Resampling.NEAREST)
     return image, {
         "semantic_pixels_at_mask_scale": semantic_pixels,
-        "yoloe_masks": sum(candidate.mask is not None for candidate in yoloe),
+        "yoloe_masks_by_class": dict(Counter(item.label for item in yoloe if item.mask is not None)),
         "sam_boxes": len(boxes),
         "sam_accepted": matches,
         "mask_fraction": float(mask.mean()),
@@ -121,7 +130,9 @@ def preview(generator, photo, mask):
     )
     if outside.getbbox() is not None:
         raise ValueError("Maske dışında piksel değişti.")
-    return output, {"model_input_wh": resolution, "model_seconds": seconds}
+    if ImageChops.difference(output, photo).getbbox() is None:
+        raise ValueError("LaMa maskelenen pikselleri değiştirmedi.")
+    return generated, output, {"model_input_wh": resolution, "model_seconds": seconds}
 
 
 def main():
@@ -151,14 +162,18 @@ def main():
             result["detection"]["detections"], decor, curtain,
         )
         details["mask_seconds"] = perf_counter() - started
-        output, inference = preview(generator, photo, mask)
+        raw, output, inference = preview(generator, photo, mask)
         info = metadata["images"][name] = {
-            "source_sha256": result["source_sha256"], **details, **inference,
+            "source_sha256": result["source_sha256"],
+            "analysis_sha256": sha256((folder / "analysis_input.jpg").read_bytes()).hexdigest(),
+            **details, **inference,
             "total_seconds": perf_counter() - started,
         }
         save = args.output / name
         save.mkdir(parents=True, exist_ok=True)
+        photo.save(save / "original.png", compress_level=1)
         mask.save(save / "mask.png")
+        raw.save(save / "lama-raw.png", compress_level=1)
         output.save(save / "lama.png", compress_level=2)
         comparison(photo, mask, output, save / "comparison.jpg")
         (args.output / "results.json").write_text(json.dumps(metadata, indent=2))

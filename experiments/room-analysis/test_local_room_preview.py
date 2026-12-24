@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -31,8 +32,11 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
             mask = Image.new("L", source.size)
             ImageDraw.Draw(mask).rectangle((0, top, 239, bottom), fill=255)
             mask.save(self.folder / f"{name}_mask.png")
+        self.source_digest = "a" * 64
+        self.review_root = self.root / "reviews"
         (self.folder / "result.json").write_text(json.dumps({
             "status": "success", "analysis_id": self.analysis_id,
+            "source_sha256": self.source_digest, "analysis_size_wh": list(source.size),
             "detection": {"detections": [{"xyxy": [38, 72, 195, 128]}]},
         }))
 
@@ -40,7 +44,11 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
         payload = {} if selections is None else {
             "json": {"selections": selections, "boundary": boundary or []},
         }
-        with patch.object(service, "SERVICE_OUTPUT_DIR", self.root), patch.object(service, "edit_room") as cloud:
+        with (
+            patch.object(service, "SERVICE_OUTPUT_DIR", self.root),
+            patch.object(service, "ROOM_PREVIEW_REVIEW_DIR", self.review_root),
+            patch.object(service, "edit_room") as cloud,
+        ):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=service.app), base_url="http://test",
             ) as client:
@@ -58,6 +66,39 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 422)
                 self.assertIn("Orijinal fotoğrafla devam", response.json()["detail"])
                 self.assertNotEqual(response.headers["content-type"], "image/png")
+
+    async def test_review_verdict_and_photo_binding(self):
+        folder = self.review_root / self.source_digest
+        folder.mkdir(parents=True)
+        source = self.folder / "analysis_input.jpg"
+        # Yalnız HTTP sözleşmesi için sentetik çerçeve. Gerçek model
+        # kalitesi bu testten ayrı ölçülür.
+        fixture = folder / "lama.png"
+        Image.new("RGB", (240, 180)).save(fixture)
+        review = {
+            "analysis_sha256": sha256(source.read_bytes()).hexdigest(),
+            "preview_sha256": sha256(fixture.read_bytes()).hexdigest(),
+            "verdict": "rejected", "reason": "Zemin çizgileri kopuk.",
+        }
+        manifest = folder / "review.json"
+        manifest.write_text(json.dumps(review))
+        rejected = await self.request()
+        self.assertEqual(rejected.status_code, 422)
+        self.assertIn(review["reason"], rejected.json()["detail"])
+
+        review["verdict"] = "approved"
+        manifest.write_text(json.dumps(review))
+        approved = await self.request()
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.content, fixture.read_bytes())
+
+        with fixture.open("ab") as file:
+            file.write(b"changed")
+        self.assertEqual((await self.request()).status_code, 422)
+        Image.new("RGB", (240, 180)).save(fixture)
+        with source.open("ab") as file:
+            file.write(b"changed")
+        self.assertEqual((await self.request()).status_code, 422)
 
     def experimental_preview(self, selections=None, boundary=None):
         result = json.loads((self.folder / "result.json").read_text())

@@ -93,13 +93,20 @@ class DecorAnalyzer:
         model.set_classes(list(names), profile["embeddings"])
         return model
 
-    def detect(self, photo, *, masks=False, occluders=False):
+    def detect(self, photo, *, masks=False, occluders=False, room_removal=False):
         existing = {"coffee table", "chandelier"}
+        # G09 perde, kemer ve pano gibi perde örtücüsü olmayan dekorları da
+        # arar. Diğer analizlerin sınıf kümeleri ve eşikleri aynı kalır.
+        legacy_allowed, expanded_allowed = existing, set(DECOR_LABELS)
+        if room_removal:
+            legacy_allowed, expanded_allowed = set(LEGACY_NAMES), set(DECOR_NAMES)
+        elif occluders:
+            legacy_allowed = expanded_allowed = CURTAIN_OCCLUDERS
         rows = self._detect(
-            self.primary, photo, CURTAIN_OCCLUDERS if occluders else existing, masks,
+            self.primary, photo, legacy_allowed, masks,
         )
         new = self._detect(
-            self.extra, photo, (CURTAIN_OCCLUDERS if occluders else set(DECOR_LABELS)) -
+            self.extra, photo, expanded_allowed -
             (existing if self.primary is not None else set()), masks,
         )
         rows.extend(new)
