@@ -205,6 +205,8 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
   }
 
   Future<void> _chooseBackground() async {
+    final route = ModalRoute.of(context);
+    if (_preparingBackground || route?.isCurrent != true) return;
     final analysis = _analysis;
     // Onaylanan SAM maskeleri özgün fotoğrafın görünür piksellerine aittir.
     if (analysis.approvedCutouts.isNotEmpty || _objects || !_wall || !_floor) {
@@ -212,60 +214,65 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
       return;
     }
     setState(() => _preparingBackground = true);
-    Uint8List? preview;
-    String? reason;
     try {
-      if (analysis.wallMask == null || analysis.floorMask == null) {
-        throw const RoomAnalysisException('Duvar veya zemin maskesi eksik.');
+      Uint8List? preview;
+      String? reason;
+      try {
+        if (analysis.wallMask == null || analysis.floorMask == null) {
+          throw const RoomAnalysisException('Duvar veya zemin maskesi eksik.');
+        }
+        final base = widget.serviceBase;
+        if (base == null) {
+          throw const RoomAnalysisException(roomAnalysisUrlError);
+        }
+        if (analysis.detections.length != widget.analysis.detections.length) {
+          throw const RoomAnalysisException(
+            'Düzeltilen kutularla yerel eşya kaldırma doğrulanamadı.',
+          );
+        }
+        preview = await requestLocalRoomPreview(base, analysis.analysisId);
+      } on RoomAnalysisException catch (error) {
+        reason = error.message;
       }
-      final base = widget.serviceBase;
-      if (base == null) throw const RoomAnalysisException(roomAnalysisUrlError);
-      if (analysis.detections.length != widget.analysis.detections.length) {
-        throw const RoomAnalysisException(
-          'Düzeltilen kutularla yerel eşya kaldırma doğrulanamadı.',
-        );
-      }
-      preview = await requestLocalRoomPreview(base, analysis.analysisId);
-    } on RoomAnalysisException catch (error) {
-      reason = error.message;
-    }
-    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    final choice = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          preview == null
-              ? 'Eşyalar güvenilir biçimde kaldırılamadı'
-              : generatedRoomPreviewLabel,
-        ),
-        scrollable: true,
-        content: preview == null
-            ? Text(reason!)
-            : Image.memory(preview, fit: BoxFit.contain),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Orijinal Fotoğrafla Devam Et'),
+      if (!mounted || route?.isCurrent != true) return;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            preview == null
+                ? 'Eşyalar güvenilir biçimde kaldırılamadı'
+                : generatedRoomPreviewLabel,
           ),
-          if (preview != null)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Bu Görünümle Tasarla'),
+          scrollable: true,
+          content: preview == null
+              ? Text(reason!)
+              : Image.memory(preview, fit: BoxFit.contain),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Orijinal Fotoğrafla Devam Et'),
             ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _preparingBackground = false);
-    if (choice != null) {
-      Navigator.pop(
-        context,
-        RoomDesignBackground(
-          analysis,
-          choice ? preview! : analysis.photo,
-          generated: choice,
+            if (preview != null)
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Bu Görünümle Tasarla'),
+              ),
+          ],
         ),
       );
+      if (mounted && route?.isCurrent == true && choice != null) {
+        Navigator.pop(
+          context,
+          RoomDesignBackground(
+            analysis,
+            choice ? preview! : analysis.photo,
+            generated: choice,
+          ),
+        );
+      }
+    } finally {
+      // Önizleme beklerken açılan başka bir rota butonu kilitli bırakmamalı.
+      if (mounted) setState(() => _preparingBackground = false);
     }
   }
 

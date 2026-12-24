@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dekora/editor/decor_item.dart';
@@ -9,6 +10,8 @@ import 'package:dekora/room_analysis/room_analysis_client.dart';
 import 'package:dekora/room_analysis/room_analysis_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   testWidgets('Müşteri parça ekleme penceresinde iki bölge çizebilir', (
@@ -116,6 +119,88 @@ void main() {
     expect(background.analysis.analysisId, analysis.analysisId);
     expect(background.analysis.approvedCutouts.single, same(cutout));
   });
+
+  testWidgets(
+    'Önizleme sırasında başka rota açılırsa tasarıma geçiş yeniden kullanılabilir',
+    (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+      );
+      final analysis = RoomAnalysis(
+        analysisId: '0123456789abcdef0123456789abcdef',
+        size: const Size(4, 4),
+        photo: png,
+        wallMask: png,
+        floorMask: png,
+        detections: const [RoomDetection('Koltuk', Rect.fromLTWH(1, 1, 2, 2))],
+      );
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+      );
+      final result = navigator.currentState!.push<RoomDesignBackground>(
+        MaterialPageRoute(
+          builder: (_) => RoomAnalysisPage(
+            analysis: analysis,
+            serviceBase: Uri.parse('http://localhost:8767'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eşyalar'));
+      final proceed = find.widgetWithText(FilledButton, 'Bu Mekânla Tasarla');
+      await tester.ensureVisible(proceed);
+      final response = Completer<http.Response>();
+      String? requestedPath;
+      final client = MockClient((request) {
+        requestedPath = request.url.path;
+        return response.future;
+      });
+      http.runWithClient(
+        tester.widget<FilledButton>(proceed).onPressed!,
+        () => client,
+      );
+      await tester.pump();
+      expect(find.text('Arka plan hazırlanıyor…'), findsOneWidget);
+      expect(requestedPath, endsWith('/empty-room-local'));
+
+      unawaited(
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('Üst rota')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      response.complete(
+        http.Response('{"detail":"Yerel önizleme üretilemedi."}', 422),
+      );
+      await tester.pumpAndSettle();
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+
+      expect(proceed, findsOneWidget);
+      expect(tester.widget<FilledButton>(proceed).onPressed, isNotNull);
+      await tester.ensureVisible(proceed);
+      http.runWithClient(
+        tester.widget<FilledButton>(proceed).onPressed!,
+        () => MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode('{"detail":"Yerel önizleme üretilemedi."}'),
+            422,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Yerel önizleme üretilemedi.'), findsOneWidget);
+      await tester.tap(find.text('Orijinal Fotoğrafla Devam Et'));
+      await tester.pumpAndSettle();
+      final background = (await result)!;
+      expect(background.analysis, same(analysis));
+      expect(background.photo, same(png));
+      expect(background.analysis.approvedCutouts, isEmpty);
+    },
+  );
 
   test(
     'Onaylı SAM katmanı konumunu, maskesini ve rengini yerel kayıtta korur',
