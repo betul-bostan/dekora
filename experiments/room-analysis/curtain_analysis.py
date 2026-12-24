@@ -115,7 +115,7 @@ class CurtainAnalyzer:
                     if {part.strip() for part in value.lower().replace(";", ",").split(",")} & names]
 
         seating = ids({"sofa", "couch", "chair", "armchair", "cushion", "pillow", "seat"})
-        protected_ids = seating + ids({"flower", "plant", "vase", "mirror", "lamp", "light", "chandelier"})
+        protected_ids = seating + ids({"flower", "plant", "vase", "mirror", "lamp", "light", "chandelier", "television", "television receiver", "tv", "monitor"})
         with Image.open(folder / "semantic_labels.png") as image:
             semantic = np.asarray(image.resize(photo.size, Image.Resampling.NEAREST))
         protected |= np.isin(semantic, protected_ids)
@@ -123,7 +123,25 @@ class CurtainAnalyzer:
         margin = np.ones((3, 3), np.uint8)
         protected = cv2.dilate(protected.astype(np.uint8), margin) != 0
         upholstery = cv2.dilate(upholstery.astype(np.uint8), margin) != 0
-        row, raw = max(candidates, key=lambda pair: pair[0]["confidence"])
+        # COCO TV kutusu yalnız yanlış perde adayını elemek için kullanılır.
+        # Küçük bir TV’nin yanındaki geniş gerçek perde bu kuralla elenmez.
+        tv_boxes = [item["xyxy"] for item in base["detection"]["detections"]
+                    if item["class_name"] == "tv" and item["confidence"] >= .35]
+        reliable = []
+        semantic_tv = np.isin(semantic, ids({"television", "television receiver", "tv", "monitor"}))
+        for row, raw in candidates:
+            area = max(1, np.count_nonzero(raw))
+            tv_overlap = np.count_nonzero(raw & semantic_tv) / area
+            for bounds in tv_boxes:
+                left, top, right, bottom = (max(0, round(value)) for value in bounds)
+                tv_overlap = max(tv_overlap, np.count_nonzero(raw[top:bottom, left:right]) / area)
+            if tv_overlap < .45:
+                reliable.append((row, raw))
+        if not reliable:
+            summary["rejectedTelevisionCandidates"] = len(candidates)
+            return summary, {}
+        summary["rejectedTelevisionCandidates"] = len(candidates) - len(reliable)
+        row, raw = max(reliable, key=lambda pair: pair[0]["confidence"])
         mask = refine_fabric(
             np.asarray(photo), raw, row["xyxy"],
             np.isin(semantic, ids({"curtain", "drape", "drapery"})),

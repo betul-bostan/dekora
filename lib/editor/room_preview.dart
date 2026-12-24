@@ -421,11 +421,12 @@ class DecorArt extends StatelessWidget {
       return ColorFiltered(colorFilter: filter, child: art);
     }
     final mask = decorColorMask(item);
-    if (mask == null) return art;
+    if (mask == null && item.cutoutPng == null) return art;
     return RegionalDecorColor(
-      key: ValueKey(item.assetPath),
-      asset: item.assetPath!,
+      key: ValueKey(item.assetPath ?? item.cutoutPng),
+      asset: item.assetPath,
       mask: mask,
+      cutout: item.cutoutPng,
       target: switch (color) {
         0xffeee0be => const Color(creamFabricTone),
         0xffffacc9 => const Color(0xffe8aebc),

@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool
 
 from curtain_analysis import CurtainAnalyzer
-from decor_analysis import DECOR_EMBEDDINGS, DecorAnalyzer
+from decor_analysis import DECOR_EMBEDDINGS, LEGACY_EMBEDDINGS, DecorAnalyzer
 from gemini_room import GeminiEditError, edit_room
 from local_room_preview import PreviewUnavailable, generate_preview
 from room_analyzer import ImagePixelLimitError, InvalidImageError, ROOT, RoomAnalyzer
@@ -75,7 +75,7 @@ async def lifespan(_: FastAPI):
             state.curtain = await run_in_threadpool(CurtainAnalyzer)
         except Exception as error:
             logging.getLogger(__name__).warning("YOLOE perde modeli hazır değil: %s", error)
-        if DECOR_EMBEDDINGS.is_file():
+        if DECOR_EMBEDDINGS.is_file() or LEGACY_EMBEDDINGS.is_file():
             try:
                 state.decor = await run_in_threadpool(DecorAnalyzer)
             except Exception as error:
@@ -93,6 +93,7 @@ async def sam_extract_parts(
     file: UploadFile = File(...),
     box: str | None = Form(None),
     boxes: str | None = Form(None),
+    category: str | None = Form(None),
 ):
     try:
         if file.content_type not in ALLOWED_CONTENT_TYPES:
@@ -133,7 +134,7 @@ async def sam_extract_parts(
                 extract_parts, source, rectangles,
                 state.analyzer.yolo_model if state.analyzer else None,
                 state.curtain.model if state.curtain else None,
-                state.decor,
+                state.decor, category == "Fon Perde",
             )
     except (OSError, RuntimeError, ValueError):
         raise HTTPException(503, detail="Yerel SAM kesiti hazırlanamadı. Model önbelleğini ve fotoğrafı kontrol et.") from None

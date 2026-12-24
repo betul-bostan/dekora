@@ -45,6 +45,7 @@ Future<Map<String, dynamic>> extractPhotoParts(
   Uri base,
   Uint8List image, {
   List<Rect> boxes = const [],
+  bool curtain = false,
 }) async {
   final client = http.Client();
   try {
@@ -62,6 +63,7 @@ Future<Map<String, dynamic>> extractPhotoParts(
       ),
     );
     if (boxes.isNotEmpty) {
+      if (curtain) request.fields['category'] = 'Fon Perde';
       request.fields['boxes'] = jsonEncode([
         for (final box in boxes) [box.left, box.top, box.right, box.bottom],
       ]);
@@ -307,6 +309,13 @@ Future<RoomAnalysis> _sendAnalysis(
       'coffee table' => 'Sehpa',
       'chandelier' => 'Avize',
       'potted plant' => 'Saksı Bitkisi',
+      'tv' => 'Televizyon',
+      'tv stand' => 'TV Ünitesi',
+      'flower arrangement' ||
+      'flower stand' ||
+      'flower arrangement on a stand' => 'Çiçek Aranjmanı',
+      'floor lantern' || 'lantern' => 'Dekoratif Fener',
+      'floor uplight fixture' => 'Aydınlatma',
       final String name => name,
       _ => throw const FormatException('Geçersiz eşya sınıfı.'),
     };

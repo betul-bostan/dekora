@@ -31,6 +31,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
   late RoomAnalysis _analysis = widget.analysis;
 
   Future<void> _correctResult() async {
+    final base = widget.serviceBase;
     final all = widget.analysis.detections;
     final kept = _analysis.detections.toSet();
     final cutouts = _analysis.cutouts.toList();
@@ -40,12 +41,12 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
       StateSetter update, [
       int? index,
     ]) async {
-      final base = widget.serviceBase;
       if (base == null) return;
       final result = await showDialog<RoomCutout>(
         context: context,
         builder: (_) => GuidedCutoutDialog(
-          analysis: _analysis,
+          photo: _analysis.photo,
+          aspectRatio: _analysis.size.aspectRatio,
           serviceBase: base,
           initialBox: index == null ? null : cutouts[index].bounds,
         ),
@@ -98,8 +99,9 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                     onPressed: () => update(() => cutouts.removeAt(index)),
                   ),
                 ),
+              if (base == null) const Text(roomAnalysisUrlError),
               OutlinedButton(
-                onPressed: widget.serviceBase == null || cutouts.length >= 12
+                onPressed: base == null || cutouts.length >= 12
                     ? null
                     : () => guide(context, update),
                 child: const Text('Parça Ekle'),

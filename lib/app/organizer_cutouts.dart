@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../editor/catalog_product.dart';
 import '../room_analysis/room_analysis_client.dart';
+import '../room_analysis/guided_cutout_dialog.dart';
 import 'bottom_menu_icons.dart';
 import 'delivery_layout.dart';
 import 'delivery_store.dart';
@@ -564,12 +565,6 @@ class _PartsPageState extends State<_PartsPage> {
   bool _loading = false;
   String? _error;
   double _aspect = 1.55;
-  bool _drawing = false;
-  int? _refine;
-  Offset? _start;
-  Rect? _box;
-  final _extraBoxes = <Rect>[];
-
   @override
   void initState() {
     super.initState();
@@ -598,9 +593,8 @@ class _PartsPageState extends State<_PartsPage> {
     }
   }
 
-  Future<void> _extract({Rect? box}) async {
+  Future<void> _extract() async {
     if (_loading) return;
-    final guided = box != null || _extraBoxes.isNotEmpty;
     setState(() {
       _loading = true;
       _error = null;
@@ -612,11 +606,7 @@ class _PartsPageState extends State<_PartsPage> {
       if (base == null) {
         throw const FormatException('Yerel analiz servisi adresi eksik.');
       }
-      final data = await extractPhotoParts(
-        base,
-        widget.source,
-        boxes: [..._extraBoxes, ?box],
-      );
+      final data = await extractPhotoParts(base, widget.source);
       final rows = (data['candidates'] as List).cast<Map<String, dynamic>>();
       final results = [
         for (final (index, row) in rows.indexed) _Part(row, index),
@@ -625,36 +615,16 @@ class _PartsPageState extends State<_PartsPage> {
       final size = data['analysisSize'];
       if (!mounted) return;
       setState(() {
-        if (!guided && preview is String && size is List && size.length == 2) {
+        if (preview is String && size is List && size.length == 2) {
           // Servis kutuları EXIF sonrası fotoğrafın koordinatlarındadır.
           _analysisPreview = base64Decode(preview);
           _aspect = (size[0] as num) / (size[1] as num);
         }
         if (results.isEmpty) {
           _error = 'Uygun kesit bulunamadı. Parça Ekle ile seçim yapabilir veya fotoğrafı değiştirebilirsin.';
-        } else if (!guided) {
-          _parts = results;
-        } else if (_refine case final index?) {
-          _parts[index]
-            ..png = results.first.png
-            ..bounds = results.first.bounds
-            ..name = null
-            ..detectedClass = null
-            ..included = false;
         } else {
-          final part = results.first;
-          if (_parts.any(
-            (other) => other.id == part.id && other.bounds == part.bounds,
-          )) {
-            _error = 'Bu kesit zaten listede.';
-          } else {
-            _parts.add(part);
-          }
+          _parts = results;
         }
-        _drawing = false;
-        _refine = null;
-        _box = null;
-        _extraBoxes.clear();
       });
     } catch (error) {
       if (mounted) {
@@ -669,6 +639,57 @@ class _PartsPageState extends State<_PartsPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _guide([int? index]) async {
+    final base = parseRoomAnalysisUrl(
+      const String.fromEnvironment('ROOM_ANALYSIS_URL'),
+    );
+    if (base == null) {
+      setState(() => _error = roomAnalysisUrlError);
+      return;
+    }
+    final part = index == null ? null : _parts[index];
+    final result = await showDialog<RoomCutout>(
+      context: context,
+      builder: (_) => GuidedCutoutDialog(
+        serviceBase: base,
+        photo: _analysisPreview ?? widget.source,
+        aspectRatio: _aspect,
+        source: widget.source,
+        initialBox: part?.bounds,
+        curtain: part?.category == 'Fon Perde',
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _error = null;
+      if (part != null) {
+        part
+          ..png = result.png
+          ..bounds = result.bounds
+          ..name = null
+          ..detectedClass = null
+          ..included = false;
+      } else if (_parts.any(
+        (p) => p.id == result.id && p.bounds == result.bounds,
+      )) {
+        _error = 'Bu kesit zaten listede.';
+      } else {
+        _parts.add(
+          _Part({
+            'candidateId': result.id,
+            'bounds': [
+              result.bounds.left,
+              result.bounds.top,
+              result.bounds.right,
+              result.bounds.bottom,
+            ],
+            'png': base64Encode(result.png),
+          }, _parts.length),
+        );
+      }
+    });
   }
 
   Future<void> _approve() async {
@@ -793,7 +814,7 @@ class _PartsPageState extends State<_PartsPage> {
                       for (final name in productCategories)
                         DropdownMenuItem(value: name, child: Text(name)),
                     ],
-                    onChanged: _loading || _drawing
+                    onChanged: _loading
                         ? null
                         : (value) => setState(() => part.category = value),
                   ),
@@ -802,14 +823,7 @@ class _PartsPageState extends State<_PartsPage> {
             ),
             const SizedBox(width: 6),
             OutlinedButton(
-              onPressed: _loading
-                  ? null
-                  : () => setState(() {
-                      _drawing = true;
-                      _refine = index;
-                      _box = part.bounds;
-                      _extraBoxes.clear();
-                    }),
+              onPressed: _loading ? null : () => _guide(index),
               style: OutlinedButton.styleFrom(
                 foregroundColor: _burgundy,
                 minimumSize: const Size(0, 30),
@@ -848,72 +862,41 @@ class _PartsPageState extends State<_PartsPage> {
         child: LayoutBuilder(
           builder: (context, limits) {
             final size = limits.biggest;
-            Offset normalized(Offset p) => Offset(
-              (p.dx / size.width).clamp(0, 1),
-              (p.dy / size.height).clamp(0, 1),
-            );
             Rect screen(Rect r) => Rect.fromLTRB(
               r.left * size.width,
               r.top * size.height,
               r.right * size.width,
               r.bottom * size.height,
             );
-            return GestureDetector(
-              onPanStart: !_drawing || _loading
-                  ? null
-                  : (e) => _start = normalized(e.localPosition),
-              onPanUpdate: !_drawing || _loading
-                  ? null
-                  : (e) {
-                      if (_start case final start?) {
-                        setState(
-                          () => _box = Rect.fromPoints(
-                            start,
-                            normalized(e.localPosition),
-                          ),
-                        );
-                      }
-                    },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(
-                      _analysisPreview ?? widget.source,
-                      fit: BoxFit.fill,
-                      cacheWidth: 1000,
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    _analysisPreview ?? widget.source,
+                    fit: BoxFit.fill,
+                    cacheWidth: 1000,
+                  ),
+                ),
+                for (final (index, part) in _parts.indexed)
+                  Positioned.fromRect(
+                    rect: screen(part.bounds),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: _badgeColors[index % _badgeColors.length]
+                              .withValues(alpha: part.included ? 1 : .55),
+                          width: 2,
+                        ),
+                      ),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: _badge(index),
+                      ),
                     ),
                   ),
-                  for (final (index, part) in _parts.indexed)
-                    if (!_drawing)
-                      Positioned.fromRect(
-                        rect: screen(part.bounds),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: _badgeColors[index % _badgeColors.length]
-                                  .withValues(alpha: part.included ? 1 : .55),
-                              width: 2,
-                            ),
-                          ),
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: _badge(index),
-                          ),
-                        ),
-                      ),
-                  for (final box in [..._extraBoxes, ?_box])
-                    Positioned.fromRect(
-                      rect: screen(box),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             );
           },
         ),
@@ -921,67 +904,32 @@ class _PartsPageState extends State<_PartsPage> {
       if (_loading) const LinearProgressIndicator(),
       if (_error case final error?)
         Padding(padding: const EdgeInsets.all(8), child: Text(error)),
-      if (_drawing) ...[
-        const Text(
-          'Parçanın iki köşesi arasında sürükle. Yan ve alt parçalar için ek alan çizebilirsin.',
-        ),
-        TextButton(
-          onPressed:
-              _loading ||
-                  _extraBoxes.length >= 4 ||
-                  (_box?.width ?? 0) < .02 ||
-                  (_box?.height ?? 0) < .02
-              ? null
-              : () => setState(() {
-                  _extraBoxes.add(_box!);
-                  _box = null;
-                }),
-          child: Text('Alan Ekle (${_extraBoxes.length}/4)'),
-        ),
-        FilledButton(
-          onPressed:
-              _loading ||
-                  (_extraBoxes.isEmpty && _box == null) ||
-                  (_box != null && (_box!.width < .02 || _box!.height < .02))
-              ? null
-              : () => _extract(box: _box),
-          child: const Text('SAM ile Kesiti Bul'),
-        ),
-      ] else ...[
-        for (final (index, part) in _parts.indexed) _candidateCard(index, part),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _loading
-                    ? null
-                    : () => setState(() {
-                        _drawing = true;
-                        _refine = null;
-                        _box = null;
-                        _extraBoxes.clear();
-                      }),
-                icon: const Icon(Icons.add),
-                label: const Text('Parça Ekle'),
-              ),
+      for (final (index, part) in _parts.indexed) _candidateCard(index, part),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : () => _guide(),
+              icon: const Icon(Icons.add),
+              label: const Text('Parça Ekle'),
             ),
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: 'Adayları Yeniden Bul',
-              onPressed: _loading ? null : _extract,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        const Text('Eksik veya örtülü bölgeleri kontrol et.'),
-        FilledButton(
-          onPressed:
-              _loading || !_parts.any((p) => p.included && p.category != null)
-              ? null
-              : _approve,
-          child: const Text('Seçilenleri Onayla'),
-        ),
-      ],
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Adayları Yeniden Bul',
+            onPressed: _loading ? null : _extract,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      const Text('Eksik veya örtülü bölgeleri kontrol et.'),
+      FilledButton(
+        onPressed:
+            _loading || !_parts.any((p) => p.included && p.category != null)
+            ? null
+            : _approve,
+        child: const Text('Seçilenleri Onayla'),
+      ),
     ],
   );
 }

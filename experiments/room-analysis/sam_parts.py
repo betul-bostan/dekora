@@ -14,7 +14,7 @@ import torch
 from transformers import SamModel, SamProcessor
 
 from curtain_analysis import IMAGE_SIZE, TEXT_WEIGHT
-from decor_analysis import DECOR_LABELS, already_detected
+from decor_analysis import CURTAIN_OCCLUDERS, DECOR_CATEGORIES, DECOR_LABELS, duplicates_base
 from room_analyzer import ROOT, YOLO_WEIGHT_NAME
 
 MODEL = "facebook/sam-vit-base"
@@ -32,7 +32,7 @@ LABELS = {
     "flower arrangement": ("Çiçek Aranjmanı", "Çiçek"),
     "flowers": ("Çiçek", "Çiçek"),
     "flower": ("Çiçek", "Çiçek"),
-    **{key: (label, "Diğer") for key, label in DECOR_LABELS.items()},
+    **{key: (label, DECOR_CATEGORIES.get(key, "Diğer")) for key, label in DECOR_LABELS.items()},
 }
 CONFIDENCE = {
     "curtain": .18, "draped fabric": .18, "couch": .40, "sofa": .40,
@@ -161,18 +161,35 @@ def _valid(mask, score):
     return score >= .80 and .002 < mask.mean() < .80
 
 
+def _curtain_foreground(photo, detections, supplemental):
+    # YÖNTEM: Görünür perde kesitinden örtücülerin gerçek piksel maskeleri çıkarılır.
+    # Kutu içi doldurulmaz, eksilen kumaş yeniden oluşturulmaz.
+    excluded = np.zeros((photo.height, photo.width), dtype=bool)
+    for item in [*detections, *supplemental]:
+        if (item.mask is not None and item.confidence >= .35
+                and item.label in CURTAIN_OCCLUDERS | {"sofa", "flower", "flowers"}):
+            excluded |= item.mask
+    return excluded
+
+
 def _automatic(photo, yolo, yoloe, decor=None):
-    detections = _detections(photo, yolo, yoloe)[:10]
-    if decor is not None:
-        for item in decor.detect(photo, masks=True)[:4]:
-            if item.label == "coffee table" and any(
-                old.label in {"dining table", "coffee table"} and already_detected(item.bounds, old.bounds)
-                for old in detections
-            ):
-                continue
-            detections.append(Detection(
-                item.label, item.class_id, item.confidence, item.bounds, TEXT_WEIGHT.name, item.mask,
-            ))
+    base = _detections(photo, yolo, yoloe)
+    detections = base[:10]
+    supplemental = decor.detect(photo, masks=True, occluders=True) if decor is not None else []
+    added = 0
+    for item in supplemental:
+        if added >= 4:
+            break
+        if (item.label not in DECOR_LABELS
+                or (not decor.expanded and item.label not in {"coffee table", "chandelier"})
+                or any(duplicates_base(item.label, item.bounds, old.label, old.bounds)
+                       for old in detections)):
+            continue
+        detections.append(Detection(
+            item.label, item.class_id, item.confidence, item.bounds, TEXT_WEIGHT.name, item.mask,
+        ))
+        added += 1
+    foreground = _curtain_foreground(photo, base, supplemental) if any(map(_curtain, detections)) else None
     accepted = []
     features = []
     if detections:
@@ -185,6 +202,10 @@ def _automatic(photo, yolo, yoloe, decor=None):
             overlap, mask = max(matches, key=lambda match: match[0])
             if overlap < (.37 if detection.mask is not None else .48):
                 continue
+            if _curtain(detection):
+                mask = mask & ~foreground
+                if not mask.any():
+                    continue
             # Perde istemleri aynı kumaşın kısmi kesitlerini verebilir. Bu
             # durumda daha güçlü adayı tut; ayrık çiçeklere bu kuralı uygulama.
             if any(_duplicate(mask, other, .40 if _curtain(detection) and _curtain(previous) else .83)
@@ -247,18 +268,26 @@ def _guided(photo, boxes):
     return [(combined, None)] if combined.any() else []
 
 
-def extract_parts(source, boxes=None, yolo=None, yoloe=None, decor=None):
+def extract_parts(source, boxes=None, yolo=None, yoloe=None, decor=None, curtain=False):
     started = time.perf_counter()
     with Image.open(BytesIO(source)) as raw:
         photo = ImageOps.exif_transpose(raw).convert("RGB")
     photo.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
     width, height = photo.size
     accepted = _automatic(photo, yolo, yoloe, decor) if boxes is None else _guided(photo, boxes)
+    if boxes is not None and curtain and accepted:
+        base = _detections(photo, None, yoloe)
+        supplemental = decor.detect(photo, masks=True, occluders=True) if decor is not None else []
+        foreground = _curtain_foreground(photo, base, supplemental)
+        accepted = [(mask & ~foreground, item) for mask, item in accepted]
     source_id = sha256(source).hexdigest()[:12]
     candidates = []
     for mask, detection in accepted:
         alpha = Image.fromarray(mask.astype("uint8") * 255)
-        left, top, right, bottom = alpha.getbbox()
+        bounds = alpha.getbbox()
+        if bounds is None:
+            continue
+        left, top, right, bottom = bounds
         rgba = photo.crop((left, top, right, bottom)).convert("RGBA")
         rgba.putalpha(alpha.crop((left, top, right, bottom)))
         rgba.thumbnail((600, 600), Image.Resampling.LANCZOS)

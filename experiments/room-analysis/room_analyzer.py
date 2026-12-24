@@ -25,7 +25,7 @@ SEGFORMER_REVISION = "489d5cd81a0b59fab9b7ea758d3548ebe99677da"
 YOLO_WEIGHT_NAME = "yolo11n.pt"
 SEGMENTATION_ALPHA = 0.42
 YOLO_CONFIDENCE = 0.18
-YOLO_LABEL_CONFIDENCE = {"couch": .20, "chair": .18, "dining table": .20, "potted plant": .24}
+YOLO_LABEL_CONFIDENCE = {"couch": .20, "chair": .18, "dining table": .20, "potted plant": .24, "tv": .24}
 YOLO_IOU = 0.70
 YOLO_IMAGE_SIZE = 768
 SURFACE_GRID_LONG_EDGE = 1024
@@ -380,7 +380,7 @@ class RoomAnalyzer:
         }
         refined, removed_edges = exclude_furniture_edges(
             coarse_labels, furniture_ids, {self.wall_id, self.floor_id},
-            detections, analysis_size,
+            [item for item in detections if item["class_name"] != "tv"], analysis_size,
         )
         # 255 yalnız belirsiz sınırdır. Semantik tüketiciler gerçek id2label
         # sınıflarını okumaya devam eder.
@@ -397,15 +397,14 @@ class RoomAnalyzer:
 
         extra_seconds = None
         if decor is not None:
-            from decor_analysis import DECOR_LABELS, TEXT_WEIGHT, already_detected
+            from decor_analysis import DECOR_LABELS, TEXT_WEIGHT, duplicates_base
 
             # Ek kutular yalnız görünür nesne sonuçlarına eklenir. Yukarıda
             # hesaplanan duvar ve zemin maskeleri COCO tabanıyla aynı kalır.
             start = time.perf_counter()
             for item in decor.detect(image, masks=False):
-                if item.label == "coffee table" and any(
-                    old["class_name"] in {"dining table", "coffee table"}
-                    and already_detected(item.bounds, old["xyxy"])
+                if any(
+                    duplicates_base(item.label, item.bounds, old["class_name"], old["xyxy"])
                     for old in detections
                 ):
                     continue

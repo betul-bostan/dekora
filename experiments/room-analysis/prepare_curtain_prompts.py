@@ -9,7 +9,7 @@ from transformers import CLIPTextConfig, CLIPTextModelWithProjection, CLIPTokeni
 from ultralytics import YOLOE
 
 from curtain_analysis import EMBEDDINGS, NAMES, TEXT_WEIGHT
-from decor_analysis import DECOR_EMBEDDINGS, DECOR_NAMES
+from decor_analysis import DECOR_EMBEDDINGS, DECOR_NAMES, LEGACY_EMBEDDINGS, LEGACY_NAMES
 
 
 def load_text_weights(source: Path):
@@ -77,6 +77,8 @@ if __name__ == "__main__":
     parser.add_argument("--decor", action="store_true", help="Ek dekor için ayrı istem profili hazırla.")
     args = parser.parse_args()
     if args.decor:
+        if not LEGACY_EMBEDDINGS.is_file():
+            prepare(args.safetensors, args.tokenizer, LEGACY_NAMES, LEGACY_EMBEDDINGS)
         prepare(args.safetensors, args.tokenizer, DECOR_NAMES, DECOR_EMBEDDINGS)
     else:
         prepare(args.safetensors, args.tokenizer)

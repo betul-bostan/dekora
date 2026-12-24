@@ -216,18 +216,16 @@ komutla yerel istem profilini bir kez hazırlayıp servisi yeniden başlat.
 .venv/bin/python prepare_curtain_prompts.py /tam/yol/open_clip_model.safetensors /tam/yol/tokenizer.json
 ```
 
-## Ek sehpa ve avize tespiti
+## Ek dekor tespiti
 
-Aynı yerel YOLOE ağırlığı, ikinci bir istem profiliyle sehpa ve avize
-adayları üretir. Mevcut perde profili veya SegFormer çıktısı değişmez.
+Aynı yerel YOLOE ağırlığı ek istem profilleriyle sehpa, avize ve doğrulanan dekor adaylarını üretir. Mevcut perde profili veya SegFormer çıktısı değişmez.
 Model ve metin kodlayıcı dosyaları hazırsa ek profili bir kez oluştur:
 
 ```sh
 .venv/bin/python prepare_curtain_prompts.py weights/yoloe/open_clip_model.safetensors weights/yoloe/tokenizer.json --decor
 ```
 
-Yerel `weights/yoloe/decor_prompts.pt` oluşturulduktan sonra servisi
-yeniden başlat. Dosya yoksa mevcut analiz akışı kullanılır. Gerçek
+Yerel `weights/yoloe/decor_prompts.pt` ve `weights/yoloe/decor_prompts_v2.pt` hazır olunca servisi yeniden başlat. İlk profil sehpa ve avizeyi korur. İkinci profil ek dekor sınıflarını değerlendirir. Profil dosyaları yoksa temel analiz çalışır. Gerçek
 fotoğraflardaki karşılaştırma ve kalan sınırlar [deney raporunda](G06_G07_REPORT.md).
 
 ## İlk perde deneyinin sonuçları

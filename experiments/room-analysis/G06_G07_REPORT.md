@@ -90,3 +90,17 @@ Mevcut servis ortamında üç özgün fotoğraf hem `/analyze-room` hem `/extrac
 | Düğün | 1 sehpa, 1 avize | 10,47 | 3,78 | 56,27 |
 
 Bu satırlar Rosetta CPU üzerinde tek HTTP isteklerine ait. İlk Salon ölçümü Android derlemesiyle aynı zamana denk geldi. Debug APK bir kez derlendi ve A50’de ön planda açıldı. A50’den USB yönlendirmesiyle 8767 sağlık isteği HTTP 200 döndürdü. Üç görselin model ve kesit doğrulaması servis üzerinden yapıldı. Telefon ekranında görsel kabul bekliyor.
+
+## G06–G08 · A50 geri bildirimi sonrası
+
+Aynı üç özgün fotoğraf 8767’deki güncellenen servise gönderildi. Mevcut YOLO11n ve YOLOE ağırlıkları kullanıldı. Sehpa ve avize profili korundu. Ek dekor istemleri mevcut yerel metin kodlayıcısıyla hesaplandı. Üç fotoğrafın duvar ve zemin PNG dosyaları önceki servis çıktılarıyla bayt düzeyinde eşleşti.
+
+| Fotoğraf | Güncel doğrulama |
+|---|---|
+| Salon R02 | Önceki ve güncel yerel çalıştırmada otomatik perde çıkmadı. A50’deki TV→perde davranışı bu çalıştırmada tekrarlanmadı. TV olduğu doğrulanan COCO kutusu veya SegFormer sınıfıyla güçlü örtüşen perde adayı artık eleniyor. TV ve TV ünitesi tam görüntüde veya dört örtüşen model kırpımında güvenilir kutu üretmedi. Kırpımlı arama servise alınmadı. |
+| Kına R05 | İki ayrı yan çiçek aranjmanı kutusu geldi (0,51 ve 0,35). Avize korundu (0,54). Stand altındaki fenerler ve ışıklar güvenilir sonuç vermedi. |
+| Düğün R06 | Sol ve sağ aranjmanlara ayrı kutular geldi (0,42 ve 0,49). Aynı aranjmanın içindeki güçlü biçimde örtüşen çiçek kutuları elendi. COCO’nun iki genel bitki kutusu önceki çalıştırmada da vardı. |
+
+Müşteri ve organizatör `GuidedCutoutDialog` ile aynı kutu seçim ve önizleme akışını kullanıyor. 360 × 740 Flutter testi, 04’te **Sonucu Düzelt → Parça Ekle** ile pencerenin açıldığını ve iki alan çizilince SAM düğmesinin etkinleştiğini doğruladı. Kına fotoğrafında iki alanlı gerçek perde isteği 56,16 sn’de tek 600 × 214 RGBA kesit döndürdü. Çiçek silüetleri ile iki görünür alan arasındaki boşluklarda alfa sıfır. İnce kenarlarda küçük kumaş parçaları eksik. SAM yalnız görünür kaynak piksellerini kullanıyor.
+
+05–06’da müşteri kesitlerinin alfa kanalı mevcut bölgesel renk gölgelendiricisinin maskesi. Uygulama kaynak luminansı ve şeffaflığı kullanır. 16’da kayıtlı etkinlik ve dekor kategorisi alanlarıyla ayrı gruplar gösterilir. Ürün paketinin ve kayıtların veri biçimi aynı kalır.

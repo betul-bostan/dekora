@@ -14,20 +14,24 @@ String? decorColorMask(DecorItem item) {
 }
 
 bool supportsDecorColor(DecorItem item) =>
-    item.sampleCurtain != null || decorColorMask(item) != null;
+    item.sampleCurtain != null ||
+    item.cutoutPng != null ||
+    decorColorMask(item) != null;
 
 class RegionalDecorColor extends StatefulWidget {
   const RegionalDecorColor({
-    required this.asset,
-    required this.mask,
+    this.asset,
+    this.mask,
+    this.cutout,
     required this.target,
     required this.emissive,
     required this.original,
     super.key,
-  });
+  }) : assert(cutout != null || (asset != null && mask != null));
 
-  final String asset;
-  final String mask;
+  final String? asset;
+  final String? mask;
+  final Uint8List? cutout;
   final Color target;
   final bool emissive;
   final Widget original;
@@ -86,27 +90,41 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
   Future<bool> _load() async {
     final program = await _program;
     if (!mounted) return false;
-    for (final path in [widget.asset, widget.mask]) {
-      final bytes = await rootBundle.load(path);
-      final codec = await ui.instantiateImageCodec(
-        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-      );
-      final ui.Image image;
-      try {
-        image = (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
+    if (widget.cutout case final png?) {
+      // SAM alfa kanalı seçili bölgedir. Aynı kaynak ve maske kullanılır,
+      // böylece fotoğrafın diğer nesneleri ve şeffaf bölgeler boyanmaz.
+      if (!await _decode(png)) return false;
+      _decoded.add(_decoded.single.clone());
+    } else {
+      for (final path in [widget.asset!, widget.mask!]) {
+        final bytes = await rootBundle.load(path);
+        if (!await _decode(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        )) {
+          return false;
+        }
       }
-      if (!mounted) {
-        image.dispose();
-        return false;
-      }
-      _decoded.add(image);
     }
     _creamLevels = await _measureCreamLevels();
     if (!mounted) return false;
     _shader = program.fragmentShader();
     return true;
+  }
+
+  Future<bool> _decode(Uint8List bytes) async {
+    if (!mounted) return false;
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      final image = (await codec.getNextFrame()).image;
+      if (!mounted) {
+        image.dispose();
+        return false;
+      }
+      _decoded.add(image);
+      return true;
+    } finally {
+      codec.dispose();
+    }
   }
 
   @override

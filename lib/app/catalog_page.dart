@@ -97,31 +97,60 @@ class CatalogPage extends StatelessWidget {
                             ),
                           )
                         else
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(horizontal: 19 * s),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    mainAxisSpacing: 24 * s,
-                                    crossAxisSpacing: 24 * s,
-                                    mainAxisExtent:
-                                        (258.0 + 151 * textScale) * s,
+                          for (final event in eventNames)
+                            for (final category in productCategories)
+                              if (products
+                                      .where(
+                                        (p) =>
+                                            p.event == event &&
+                                            p.category == category,
+                                      )
+                                      .toList()
+                                  case final group when group.isNotEmpty) ...[
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      22 * s,
+                                      12 * s,
+                                      22 * s,
+                                      14 * s,
+                                    ),
+                                    child: Text(
+                                      eventFilter == null
+                                          ? '$event · $category'
+                                          : category,
+                                      style: _serif(34 * s),
+                                    ),
                                   ),
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final product = products[index];
-                                return _CatalogCard(
-                                  key: ValueKey(product.id),
-                                  product: product,
-                                  scale: s,
-                                  onEdit: () => onEdit(product),
-                                );
-                              }, childCount: products.length),
-                            ),
-                          ),
+                                ),
+                                SliverPadding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 19 * s,
+                                  ),
+                                  sliver: SliverGrid(
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: 2,
+                                          mainAxisSpacing: 24 * s,
+                                          crossAxisSpacing: 24 * s,
+                                          mainAxisExtent:
+                                              (258.0 + 151 * textScale) * s,
+                                        ),
+                                    delegate: SliverChildBuilderDelegate((
+                                      context,
+                                      index,
+                                    ) {
+                                      final product = group[index];
+                                      return _CatalogCard(
+                                        key: ValueKey(product.id),
+                                        product: product,
+                                        scale: s,
+                                        onEdit: () => onEdit(product),
+                                      );
+                                    }, childCount: group.length),
+                                  ),
+                                ),
+                              ],
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: EdgeInsets.only(
