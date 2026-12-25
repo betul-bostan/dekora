@@ -1,7 +1,6 @@
 import json
 import tempfile
 import unittest
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -33,7 +32,6 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
             ImageDraw.Draw(mask).rectangle((0, top, 239, bottom), fill=255)
             mask.save(self.folder / f"{name}_mask.png")
         self.source_digest = "a" * 64
-        self.review_root = self.root / "reviews"
         (self.folder / "result.json").write_text(json.dumps({
             "status": "success", "analysis_id": self.analysis_id,
             "source_sha256": self.source_digest, "analysis_size_wh": list(source.size),
@@ -46,7 +44,6 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(service, "SERVICE_OUTPUT_DIR", self.root),
-            patch.object(service, "ROOM_PREVIEW_REVIEW_DIR", self.review_root),
             patch.object(service, "edit_room") as cloud,
         ):
             async with httpx.AsyncClient(
@@ -59,7 +56,7 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
             cloud.assert_not_called()
             return response
 
-    async def test_service_rejects_previews_without_quality_approval(self):
+    async def test_service_rejects_missing_surface_data(self):
         for selection in (None, [[.14, .38, .48, .76]]):
             with self.subTest(selection=selection):
                 response = await self.request(selection)
@@ -67,38 +64,24 @@ class LocalRoomPreviewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("Orijinal fotoğrafla devam", response.json()["detail"])
                 self.assertNotEqual(response.headers["content-type"], "image/png")
 
-    async def test_review_verdict_and_photo_binding(self):
-        folder = self.review_root / self.source_digest
-        folder.mkdir(parents=True)
-        source = self.folder / "analysis_input.jpg"
-        # Yalnız HTTP sözleşmesi için sentetik çerçeve. Gerçek model
-        # kalitesi bu testten ayrı ölçülür.
-        fixture = folder / "lama.png"
-        Image.new("RGB", (240, 180)).save(fixture)
-        review = {
-            "analysis_sha256": sha256(source.read_bytes()).hexdigest(),
-            "preview_sha256": sha256(fixture.read_bytes()).hexdigest(),
-            "verdict": "rejected", "reason": "Zemin çizgileri kopuk.",
-        }
-        manifest = folder / "review.json"
-        manifest.write_text(json.dumps(review))
-        rejected = await self.request()
-        self.assertEqual(rejected.status_code, 422)
-        self.assertIn(review["reason"], rejected.json()["detail"])
-
-        review["verdict"] = "approved"
-        manifest.write_text(json.dumps(review))
-        approved = await self.request()
-        self.assertEqual(approved.status_code, 200)
-        self.assertEqual(approved.content, fixture.read_bytes())
-
-        with fixture.open("ab") as file:
-            file.write(b"changed")
-        self.assertEqual((await self.request()).status_code, 422)
-        Image.new("RGB", (240, 180)).save(fixture)
-        with source.open("ab") as file:
-            file.write(b"changed")
-        self.assertEqual((await self.request()).status_code, 422)
+    async def test_service_uses_current_analysis_and_falls_back(self):
+        with patch.object(service, "generate_spectral_preview") as generate:
+            generate.side_effect = ValueError("Zemin örneği yetersiz.")
+            response = await self.request()
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("Zemin örneği yetersiz", response.json()["detail"])
+            folder, result, _ = generate.call_args.args
+            self.assertEqual(folder, self.folder)
+            self.assertEqual(result["analysis_id"], self.analysis_id)
+            generate.side_effect = None
+            with Image.open(self.folder / "analysis_input.jpg") as source:
+                buffer = BytesIO()
+                source.save(buffer, format="PNG")
+            generate.return_value = buffer.getvalue()
+            response = await self.request()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.content, buffer.getvalue())
+            self.assertEqual(generate.call_count, 2)
 
     def experimental_preview(self, selections=None, boundary=None):
         result = json.loads((self.folder / "result.json").read_text())

@@ -8,7 +8,6 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
@@ -27,10 +26,10 @@ from decor_analysis import DECOR_EMBEDDINGS, LEGACY_EMBEDDINGS, DecorAnalyzer
 from gemini_room import GeminiEditError, edit_room
 from room_analyzer import ImagePixelLimitError, InvalidImageError, ROOT, RoomAnalyzer
 from sam_parts import extract_parts
+from run_g09_spectral import generate_spectral_preview
 
 
 SERVICE_OUTPUT_DIR = ROOT / "output" / "service"
-ROOM_PREVIEW_REVIEW_DIR = ROOT / "output" / "g09-reviewed"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
@@ -220,37 +219,15 @@ async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = N
         raise HTTPException(422, detail=(
             "Bu alan seçimi için onaylı yerel önizleme yok. Orijinal fotoğrafla devam edebilirsin."
         ))
-    return await run_in_threadpool(_reviewed_room_preview, source, result)
-
-
-def _reviewed_room_preview(source: Path, result: dict[str, Any]) -> Response:
-    fallback = "Orijinal fotoğrafla devam edebilirsin."
-    digest = result.get("source_sha256")
-    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
-        raise HTTPException(422, detail=f"Fotoğrafın doğrulanmış önizlemesi yok. {fallback}")
-    folder = ROOM_PREVIEW_REVIEW_DIR / digest
     try:
-        review = json.loads((folder / "review.json").read_text())
-        # Görsel kabul yalnız aynı yönü düzeltilmiş girdi ve incelenen çıktı
-        # için geçerli. Başka bir fotoğraf veya sonradan değişen PNG sunulmaz.
-        if review.get("analysis_sha256") != sha256(source.read_bytes()).hexdigest():
-            raise ValueError
-        if review.get("verdict") == "rejected":
-            reason = review.get("reason")
-            if isinstance(reason, str) and reason.strip():
-                raise HTTPException(422, detail=f"{reason.strip()} {fallback}")
-        if review.get("verdict") != "approved":
-            raise ValueError
-        png = (folder / "lama.png").read_bytes()
-        if review.get("preview_sha256") != sha256(png).hexdigest():
-            raise ValueError
-        with Image.open(BytesIO(png)) as image:
-            if image.format != "PNG" or list(image.size) != result.get("analysis_size_wh"):
-                raise ValueError
-            image.verify()
-    except (OSError, ValueError, AttributeError, SyntaxError):
+        async with state.analysis_lock:
+            png = await run_in_threadpool(generate_spectral_preview, folder, result, state.decor)
+    except ValueError as error:
+        raise HTTPException(422, detail=f"{error} Orijinal fotoğrafla devam edebilirsin.") from None
+    except (OSError, RuntimeError, KeyError) as error:
+        logging.getLogger(__name__).warning("G09 önizleme hatası: %s", type(error).__name__)
         raise HTTPException(422, detail=(
-            f"Bu fotoğraf için görsel kontrolden geçmiş yerel önizleme yok. {fallback}"
+            "Yerel yüzey sentezi tamamlanamadı. Orijinal fotoğrafla devam edebilirsin."
         )) from None
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
