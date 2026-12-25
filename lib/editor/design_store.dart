@@ -61,6 +61,7 @@ class SavedDesign {
             if (item.product case final product?) 'product': product.toJson(),
             if (item.cutoutPng case final cutout?) ...{
               'cutoutPng': base64Encode(cutout),
+              'cutoutCategory': item.assetCategory,
               'cutoutAspectRatio': item.imageAspectRatio!,
               'cutoutName': item.label,
               if (includeLocalPhoto && item.photoBounds != null) ...{
@@ -165,6 +166,7 @@ class SavedDesign {
               photoBounds,
               png,
               name: label,
+              category: raw['cutoutCategory'] as String? ?? 'Diğer',
             ),
           );
         }
@@ -173,6 +175,7 @@ class SavedDesign {
           png,
           aspect.toDouble(),
           label: label,
+          category: raw['cutoutCategory'] as String? ?? 'Diğer',
           photoBounds: photoBounds,
           sourceAnalysisId: photoBounds == null ? null : roomId as String,
         );

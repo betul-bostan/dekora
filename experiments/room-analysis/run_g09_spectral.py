@@ -212,7 +212,28 @@ def main():
     print(photo.size, boundary, hole.mean())
 
 
-def generate_spectral_preview(folder, result, decor):
+def merge_manual_masks(removal, cutouts):
+    from base64 import b64decode
+    from io import BytesIO
+
+    height, width = removal.shape
+    for (left, top, right, bottom), encoded in cutouts:
+        x1, y1 = int(left * width), int(top * height)
+        x2, y2 = min(width, int(np.ceil(right * width))), min(height, int(np.ceil(bottom * height)))
+        if right <= left or bottom <= top:
+            raise ValueError("SAM kesit sınırları geçersiz.")
+        with Image.open(BytesIO(b64decode(encoded, validate=True))) as png:
+            if png.format != "PNG" or "A" not in png.getbands() or max(png.size) > 600:
+                raise ValueError("SAM kesit maskesi geçersiz.")
+            alpha = png.getchannel("A")
+        if alpha.getbbox() is None:
+            raise ValueError("SAM kesit maskesi boş.")
+        removal[y1:y2, x1:x2] |= np.asarray(
+            alpha.resize((x2-x1, y2-y1), Image.Resampling.NEAREST)
+        ) > 0
+
+
+def generate_spectral_preview(folder, result, decor, *, cutouts=()):
     from io import BytesIO
     from lama_room_preview import removal_mask
 
@@ -242,6 +263,7 @@ def generate_spectral_preview(folder, result, decor):
     )
     ids = np.asarray(semantic.resize(working.size, Image.Resampling.NEAREST))
     removal = np.asarray(mask.resize(working.size, Image.Resampling.NEAREST)) > 127
+    merge_manual_masks(removal, cutouts)
     output, hole, _ = reconstruct(np.asarray(working), ids, labels, removal)
     generated = Image.fromarray(output).resize(photo.size, Image.Resampling.LANCZOS)
     alpha = Image.fromarray(hole.astype(np.uint8) * 255).resize(

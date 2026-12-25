@@ -102,6 +102,7 @@ class DecorItem {
     Rect? photoBounds,
     String? sourceAnalysisId,
     String label = 'Seçili kesit',
+    String category = 'Diğer',
   }) => DecorItem(
     'photo-cutout-$id',
     label,
@@ -110,7 +111,7 @@ class DecorItem {
     photoBounds: photoBounds,
     sourceAnalysisId: sourceAnalysisId,
     imageAspectRatio: aspect,
-    assetCategory: 'Diğer',
+    assetCategory: category,
   );
 
   factory DecorItem.catalog(CatalogProduct product) => DecorItem(

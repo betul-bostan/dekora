@@ -25,14 +25,17 @@ class RoomCutout {
     this.bounds,
     this.png, {
     this.name = 'Seçili kesit',
+    this.category = 'Diğer',
   });
 
-  RoomCutout withName(String value) => RoomCutout(id, bounds, png, name: value);
+  RoomCutout withDetails(String name, String category) =>
+      RoomCutout(id, bounds, png, name: name, category: category);
 
   final String id;
   final Rect bounds;
   final Uint8List png;
   final String name;
+  final String category;
 
   factory RoomCutout.fromJson(Map<String, dynamic> row) {
     final bounds = (row['bounds'] as List).cast<num>();
@@ -245,7 +248,11 @@ Future<RoomAnalysis> analyzeRoom(
   }
 }
 
-Future<Uint8List> requestLocalRoomPreview(Uri base, String id) async {
+Future<Uint8List> requestLocalRoomPreview(
+  Uri base,
+  String id, {
+  List<RoomCutout> cutouts = const [],
+}) async {
   final client = http.Client();
   try {
     // Özgün fotoğraf Mac'te analiz kimliğiyle bulunur. Tek yerel istek.
@@ -253,6 +260,23 @@ Future<Uint8List> requestLocalRoomPreview(Uri base, String id) async {
       'POST',
       base.resolve('/analyses/$id/empty-room-local'),
     )..followRedirects = false;
+    if (cutouts.isNotEmpty) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonEncode({
+        'cutouts': [
+          for (final cutout in cutouts)
+            {
+              'bounds': [
+                cutout.bounds.left,
+                cutout.bounds.top,
+                cutout.bounds.right,
+                cutout.bounds.bottom,
+              ],
+              'png': base64Encode(cutout.png),
+            },
+        ],
+      });
+    }
     final response = await client
         .send(request)
         .then(http.Response.fromStream)

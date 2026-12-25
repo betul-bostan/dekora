@@ -47,6 +47,15 @@ class LocalRoomSelection(BaseModel):
     boundary: list[tuple[Unit, Unit]] = Field(default_factory=list, max_length=8)
 
 
+class ManualCutout(BaseModel):
+    bounds: tuple[Unit, Unit, Unit, Unit]
+    png: str = Field(min_length=1, max_length=2_000_000)
+
+
+class ManualRoomSelection(BaseModel):
+    cutouts: list[ManualCutout] = Field(min_length=1, max_length=12)
+
+
 class ServiceState:
     def __init__(self) -> None:
         self.status = "initializing"
@@ -200,7 +209,7 @@ async def empty_room(analysis_id: str, body: RoomEditConsent) -> Response:
 
 
 @app.post("/analyses/{analysis_id}/empty-room-local")
-async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = None) -> Response:
+async def local_empty_room(analysis_id: str, body: ManualRoomSelection | LocalRoomSelection | None = None) -> Response:
     if not re.fullmatch(r"[a-f0-9]{32}", analysis_id):
         raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
     folder = SERVICE_OUTPUT_DIR / analysis_id
@@ -210,18 +219,25 @@ async def local_empty_room(analysis_id: str, body: LocalRoomSelection | None = N
             raise ValueError
     except (OSError, ValueError, AttributeError):
         raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.") from None
-    if body is not None and len(body.boundary) == 1:
+    if isinstance(body, LocalRoomSelection) and len(body.boundary) == 1:
         raise HTTPException(422, detail="Duvar–zemin sınırı için en az iki nokta işaretle.")
     source = folder / "analysis_input.jpg"
     if not source.is_file():
         raise HTTPException(404, detail="Analiz fotoğrafı bulunamadı.")
-    if body is not None:
+    if isinstance(body, LocalRoomSelection):
         raise HTTPException(422, detail=(
             "Bu alan seçimi için onaylı yerel önizleme yok. Orijinal fotoğrafla devam edebilirsin."
         ))
     try:
         async with state.analysis_lock:
-            png = await run_in_threadpool(generate_spectral_preview, folder, result, state.decor)
+            args = (folder, result, state.decor)
+            if isinstance(body, ManualRoomSelection):
+                png = await run_in_threadpool(
+                    generate_spectral_preview, *args,
+                    cutouts=[(part.bounds, part.png) for part in body.cutouts],
+                )
+            else:
+                png = await run_in_threadpool(generate_spectral_preview, *args)
     except ValueError as error:
         raise HTTPException(422, detail=f"{error} Orijinal fotoğrafla devam edebilirsin.") from None
     except (OSError, RuntimeError, KeyError) as error:

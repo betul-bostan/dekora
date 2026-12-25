@@ -126,6 +126,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
             room.analysis.size.aspectRatio /
             cutout.bounds.height,
         label: cutout.name,
+        category: cutout.category,
         photoBounds: room.generated ? null : cutout.bounds,
         sourceAnalysisId: room.generated ? null : room.analysis.analysisId,
       ),
@@ -134,7 +135,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   void _attachRoomCutouts(RoomDesignBackground room) {
     final items = room.generated ? <DecorItem>[] : _photoItems(room);
     _controller.attachPhotoCutouts(room.analysis.analysisId, items);
-    if (items.isNotEmpty) _catalogCategory = 'Diğer';
+    if (items.isNotEmpty)
+      _catalogCategory = room.analysis.approvedCutouts.first.category;
   }
 
   Future<void> _saveDesign() async {

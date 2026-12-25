@@ -54,12 +54,13 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
         ),
       );
       if (!context.mounted || result == null) return;
-      final name = await _nameCutout(
+      final details = await _nameCutout(
         context,
         index == null ? '' : cutouts[index].name,
+        index == null ? 'Diğer' : cutouts[index].category,
       );
-      if (!context.mounted || name == null) return;
-      final named = result.withName(name);
+      if (!context.mounted || details == null) return;
+      final named = result.withDetails(details.$1, details.$2);
       update(() {
         if (index == null) {
           if (!cutouts.any((part) => part.id == named.id)) {
@@ -169,23 +170,51 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
     }
   }
 
-  Future<String?> _nameCutout(BuildContext context, String initial) {
+  Future<(String, String)?> _nameCutout(
+    BuildContext context,
+    String initial,
+    String initialCategory,
+  ) {
     var name = initial;
-    return showDialog<String>(
+    var category = initialCategory;
+    return showDialog<(String, String)>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, refresh) => AlertDialog(
           title: const Text('Parçayı Adlandır'),
-          content: TextFormField(
-            initialValue: initial,
-            autofocus: true,
-            maxLength: 60,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Parça adı'),
-            onChanged: (value) => refresh(() => name = value),
-            onFieldSubmitted: (_) {
-              if (name.trim().isNotEmpty) Navigator.pop(context, name.trim());
-            },
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: initial,
+                autofocus: true,
+                maxLength: 60,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Parça adı'),
+                onChanged: (value) => refresh(() => name = value),
+                onFieldSubmitted: (_) {
+                  if (name.trim().isNotEmpty)
+                    Navigator.pop(context, (name.trim(), category));
+                },
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Kategori'),
+                items: [
+                  for (final value in const [
+                    'Fon Perde',
+                    'Çiçek',
+                    'Balon',
+                    'LED',
+                    'Taht',
+                    'Diğer',
+                  ])
+                    DropdownMenuItem(value: value, child: Text(value)),
+                ],
+                onChanged: (value) =>
+                    refresh(() => category = value ?? category),
+              ),
+            ],
           ),
           actions: [
             TextButton(
@@ -195,7 +224,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
             FilledButton(
               onPressed: name.trim().isEmpty
                   ? null
-                  : () => Navigator.pop(context, name.trim()),
+                  : () => Navigator.pop(context, (name.trim(), category)),
               child: const Text('Listeye Ekle'),
             ),
           ],
@@ -209,7 +238,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
     if (_preparingBackground || route?.isCurrent != true) return;
     final analysis = _analysis;
     // Onaylanan SAM maskeleri özgün fotoğrafın görünür piksellerine aittir.
-    if (analysis.approvedCutouts.isNotEmpty || _objects || !_wall || !_floor) {
+    if (_objects || !_wall || !_floor) {
       Navigator.pop(context, RoomDesignBackground(analysis, analysis.photo));
       return;
     }
@@ -230,7 +259,11 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
             'Düzeltilen kutularla yerel eşya kaldırma doğrulanamadı.',
           );
         }
-        preview = await requestLocalRoomPreview(base, analysis.analysisId);
+        preview = await requestLocalRoomPreview(
+          base,
+          analysis.analysisId,
+          cutouts: analysis.approvedCutouts,
+        );
       } on RoomAnalysisException catch (error) {
         reason = error.message;
       }
@@ -703,7 +736,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
       else if (_analysis.curtainStatus == 'unavailable')
         'Perde analizi kullanılamadı.',
       if (_analysis.approvedCutouts.isNotEmpty)
-        '${_analysis.approvedCutouts.length} onaylı parça orijinal fotoğrafla editöre aktarılır.',
+        '${_analysis.approvedCutouts.length} onaylı parça hazır.',
     ].join(' ');
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 32 * s),
