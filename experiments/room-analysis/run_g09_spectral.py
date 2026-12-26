@@ -21,7 +21,7 @@ def spectrum(sample, shape, rng):
     return field * (detail.std() / max(field.std(), 1e-6))
 
 
-def separate_surfaces(rgb, wall, floor, ceiling, hole, protected, radius):
+def separate_surfaces(rgb, wall, floor, ceiling, hole, protected, radius, manual=None):
     """Üst duvar şeridi ve ön zemini birbirinden bağımsız örnekle."""
     h, w = hole.shape
     rows = np.arange(h)[:, None]
@@ -98,10 +98,10 @@ def separate_surfaces(rgb, wall, floor, ceiling, hole, protected, radius):
     # Işık yansımalarının en parlak kısımlarını zemin temasına yakın temizle.
     expanded = cv2.dilate(hole.astype(np.uint8), np.ones((radius * 2 + 1, 1), np.uint8))
     hole = hole | ((expanded > 0) & floor & ~protected)
-    return blend(rgb, canvas, hole, radius, base)
+    return blend(rgb, canvas, hole, radius, base, manual)
 
 
-def reconstruct(rgb, ids, labels, mask):
+def reconstruct(rgb, ids, labels, mask, *, manual=None):
     h, w = mask.shape
 
     def region(names):
@@ -125,7 +125,12 @@ def reconstruct(rgb, ids, labels, mask):
     if not mask.any() or not floor.any() or not region({"wall"}).any():
         raise ValueError("Eşya veya yüzey maskesi yetersiz.")
     window = region({"windowpane"})
-    if (mask & window)[:, radius:-radius].sum() > 0.1 * max(1, window.sum()):
+    # Elle işaretlenen çiçek pencerenin önüne taşabilir. Bu pikselleri
+    # mimari koruma maskesi zaten çıkarır. Kalan otomatik çakışmayı denetle.
+    uncertain = mask & window
+    if manual is not None:
+        uncertain &= ~manual
+    if uncertain[:, radius:-radius].sum() > 0.1 * max(1, window.sum()):
         raise ValueError("Pencere ile dekor güvenilir biçimde ayrılamadı.")
     # İki kenardaki zemin başlangıcını görüntü parlaklığı geçişiyle hassaslaştır.
     cols = np.flatnonzero(~hole.any(axis=0) & floor.any(axis=0))
@@ -136,7 +141,7 @@ def reconstruct(rgb, ids, labels, mask):
         or not (cols >= w / 2).any()
     ):
         return separate_surfaces(
-            rgb, region({"wall"}), floor, region({"ceiling"}), hole, protected, radius
+            rgb, region({"wall"}), floor, region({"ceiling"}), hole, protected, radius, manual
         )
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
     grad = np.abs(cv2.Sobel(gray, cv2.CV_32F, 0, 1))
@@ -164,14 +169,16 @@ def reconstruct(rgb, ids, labels, mask):
             sample = rgb[rows]
         field = spectrum(sample, (end - start, w), rng)
         canvas[start:end] = trend + field[..., None]
-    return blend(rgb, canvas, hole, radius, floor_start)
+    return blend(rgb, canvas, hole, radius, floor_start, manual)
 
 
-def blend(rgb, canvas, hole, radius, floor_start):
+def blend(rgb, canvas, hole, radius, floor_start, manual=None):
     # Geçiş maskenin içindedir. Görünen mimari bölgeler kaynakta kalır.
     alpha = np.minimum(
         1, cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 5) / (radius * 0.65)
     )
+    if manual is not None:
+        alpha[manual & hole] = 1
     if not np.isfinite(canvas).all():
         raise ValueError("Doku hesaplanamadı.")
     output = np.clip(
@@ -223,9 +230,9 @@ def merge_manual_masks(removal, cutouts):
         if right <= left or bottom <= top:
             raise ValueError("SAM kesit sınırları geçersiz.")
         with Image.open(BytesIO(b64decode(encoded, validate=True))) as png:
-            if png.format != "PNG" or "A" not in png.getbands() or max(png.size) > 600:
+            if png.format != "PNG" or max(png.size) > 1600 or (png.mode != "1" and "A" not in png.getbands()):
                 raise ValueError("SAM kesit maskesi geçersiz.")
-            alpha = png.getchannel("A")
+            alpha = png.convert("L") if png.mode == "1" else png.getchannel("A")
         if alpha.getbbox() is None:
             raise ValueError("SAM kesit maskesi boş.")
         removal[y1:y2, x1:x2] |= np.asarray(
@@ -263,8 +270,9 @@ def generate_spectral_preview(folder, result, decor, *, cutouts=()):
     )
     ids = np.asarray(semantic.resize(working.size, Image.Resampling.NEAREST))
     removal = np.asarray(mask.resize(working.size, Image.Resampling.NEAREST)) > 127
-    merge_manual_masks(removal, cutouts)
-    output, hole, _ = reconstruct(np.asarray(working), ids, labels, removal)
+    manual = np.zeros_like(removal)
+    merge_manual_masks(manual, cutouts)
+    output, hole, _ = reconstruct(np.asarray(working), ids, labels, removal | manual, manual=manual if cutouts else None)
     generated = Image.fromarray(output).resize(photo.size, Image.Resampling.LANCZOS)
     alpha = Image.fromarray(hole.astype(np.uint8) * 255).resize(
         photo.size, Image.Resampling.NEAREST

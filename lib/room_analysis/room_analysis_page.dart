@@ -65,6 +65,7 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
         if (index == null) {
           if (!cutouts.any((part) => part.id == named.id)) {
             cutouts.add(named);
+            approved.add(named.id);
           }
         } else if (!cutouts.asMap().entries.any(
           (entry) => entry.key != index && entry.value.id == result.id,
@@ -254,7 +255,8 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
         if (base == null) {
           throw const RoomAnalysisException(roomAnalysisUrlError);
         }
-        if (analysis.detections.length != widget.analysis.detections.length) {
+        if (analysis.approvedCutouts.isEmpty &&
+            analysis.detections.length != widget.analysis.detections.length) {
           throw const RoomAnalysisException(
             'Düzeltilen kutularla yerel eşya kaldırma doğrulanamadı.',
           );
@@ -592,16 +594,17 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                 ],
                 // SAM kutuları normalize gelir. YOLO gibi aynı fotoğraf
                 // piksellerine çevrilir, sonra aynı ölçekle çizilir.
-                for (final part in analysis.approvedCutouts)
-                  RoomDetection(
-                    part.name,
-                    Rect.fromLTRB(
-                      part.bounds.left * analysis.size.width,
-                      part.bounds.top * analysis.size.height,
-                      part.bounds.right * analysis.size.width,
-                      part.bounds.bottom * analysis.size.height,
+                if (_objects)
+                  for (final part in analysis.approvedCutouts)
+                    RoomDetection(
+                      part.name,
+                      Rect.fromLTRB(
+                        part.bounds.left * analysis.size.width,
+                        part.bounds.top * analysis.size.height,
+                        part.bounds.right * analysis.size.width,
+                        part.bounds.bottom * analysis.size.height,
+                      ),
                     ),
-                  ),
               ];
               final cacheWidth =
                   (imageRect.width * MediaQuery.devicePixelRatioOf(context))

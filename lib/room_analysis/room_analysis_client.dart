@@ -26,16 +26,24 @@ class RoomCutout {
     this.png, {
     this.name = 'Seçili kesit',
     this.category = 'Diğer',
+    this.removalMask,
   });
 
-  RoomCutout withDetails(String name, String category) =>
-      RoomCutout(id, bounds, png, name: name, category: category);
+  RoomCutout withDetails(String name, String category) => RoomCutout(
+    id,
+    bounds,
+    png,
+    name: name,
+    category: category,
+    removalMask: removalMask,
+  );
 
   final String id;
   final Rect bounds;
   final Uint8List png;
   final String name;
   final String category;
+  final String? removalMask;
 
   factory RoomCutout.fromJson(Map<String, dynamic> row) {
     final bounds = (row['bounds'] as List).cast<num>();
@@ -48,6 +56,7 @@ class RoomCutout {
         bounds[3].toDouble(),
       ),
       base64Decode(row['png'] as String),
+      removalMask: row['removalMask'] as String?,
     );
   }
 }
@@ -260,6 +269,7 @@ Future<Uint8List> requestLocalRoomPreview(
       'POST',
       base.resolve('/analyses/$id/empty-room-local'),
     )..followRedirects = false;
+    request.headers['cache-control'] = 'no-cache, no-store';
     if (cutouts.isNotEmpty) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode({
@@ -272,7 +282,7 @@ Future<Uint8List> requestLocalRoomPreview(
                 cutout.bounds.right,
                 cutout.bounds.bottom,
               ],
-              'png': base64Encode(cutout.png),
+              'png': cutout.removalMask ?? base64Encode(cutout.png),
             },
         ],
       });

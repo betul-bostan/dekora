@@ -297,6 +297,11 @@ def extract_parts(source, boxes=None, yolo=None, yoloe=None, decor=None, curtain
             "bounds": [left/width, top/height, right/width, bottom/height],
             "origin": "automatic" if boxes is None else "guided",
         }
+        if boxes is not None:
+            # Önizleme PNG'si küçültülür. Silme maskesi SAM çözünürlüğünde kalır.
+            candidate["removalMask"] = _encode(
+                alpha.crop((left, top, right, bottom)).convert("1"), "PNG"
+            )
         if detection is not None:
             name, category = LABELS[detection.label]
             candidate.update(name=name, category=category, detection={
