@@ -34,3 +34,44 @@ Kaynaklar [G05–G06](../experiments/room-analysis/G05_G06_REPORT.md), [G06–G0
 - **Müşteri** → **Mekânını Ekle** → galeriden daha önce kullanılmamış fotoğraf seç → **Mekânı Analiz Et** → maske ve kutuları kontrol et → **Bu Mekânla Tasarla** → ürün ekle ve **Kaydet** → **Tasarımlarım** üzerinden yeniden aç.
 - **Organizatör** → **Katalog** → **Fotoğraftan Ürün Ekle** → yeni fotoğraf seç → **Parçaları Bul** → kesiti onayla → **Kataloğa Ekle** → etkinlik filtresinde ürünü ve stok bilgisini doğrula.
 - Kamera iznini reddetme, analiz sırasında bağlantıyı kesme, geçersiz ölçü/bütçe girme ve stok sınırına ulaşma adımlarında ekranın anlaşılır mesaj verdiğini ve yeniden denenebildiğini kontrol et. USB reverse kullanılırken Wi-Fi’yi kapatmak yerel servisi kesmez.
+
+## G20–G21 — Samsung Galaxy A50 fiziksel kabul kaydı (26–27 Aralık 2026)
+
+Kullanıcı onayı bekleniyor. R07 ve R08 MediaScanner sonrasında Android dosya seçicide göründü. ADB ile okunan SHA-256 değerleri yerel dosyalarla aynı. Ham fotoğraflar ve ekran kanıtları Git dışında. Yerel kanıt klasörü `experiments/room-analysis/output/a50-g20-g21/`.
+
+| Yerel girdi | Kaynak ve lisans |
+|---|---|
+| `test-images/R07_Gercek_Salon.jpg` | Adele Berenstein, [Living room area](https://commons.wikimedia.org/wiki/File:Living_room_area.jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). |
+| `test-images/R08_Gercek_Organizasyon.jpg` | SAHAYA RAJAN S, [Stage arrangement](https://commons.wikimedia.org/wiki/File:Stage_arrangement.jpg), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). |
+
+### G20 — Hata senaryoları
+
+| Fiziksel adım | Sonuç | Gözlem |
+|---|---|---|
+| Geçersiz genişlik ve yükseklik | GEÇTİ | Her iki alana 0 yazıldı. Pozitif cm uyarısı göründü. |
+| Geçersiz bütçe | GEÇTİ | Negatif girişte geçerli TL bütçesi istendi. |
+| Stoktan fazla ürün seçimi | GEÇTİ | R08 sandalyesinde stok 1. Artırma denemelerinde adet 1’de kaldı ve stok sınırı mesajı gösterildi. |
+| Analiz sırasında bağlantı kesilip yeniden kuruldu | GEÇTİ | Analiz sürerken ADB reverse kaldırıldı. Bağlantı hatası ve Tekrar Dene gösterildi. Bağlantı geri kuruldu ve aynı R07 analizi tamamlandı. |
+| Kamera izni reddi ve yeniden verilmesi | GEÇTİ | Android izin penceresinden reddedildi, Türkçe uyarı göründü. ADB ile izin tekrar verildi ve canlı AR kamerası açıldı. |
+| Kayıtlı tasarım yeniden açıldı | GEÇTİ | Uygulama yeniden başladıktan sonra `G21-R07-Kabul` açıldı. Bordo lambader ve taht editörde korundu. |
+
+### G21 — Uçtan uca test
+
+| Fiziksel adım | Sonuç | Gözlem |
+|---|---|---|
+| R07, gerçek SegFormer ve YOLO analizi | GEÇTİ | A50’de duvar, zemin ve dört nesne döndü. Servis çıktısı R07 dosya özetiyle eşleşti. |
+| Duvar, zemin ve nesnelerin doğruluğu | GEÇTİ | Ana yüzeyler ve TV, sandalye, koltuk, sehpa doğru konumda. Lambader otomatik bulunmadı. Perde maskesi güvenilir sonuç vermedi. |
+| SAM ile eksik nesne, ad ve kategori | GEÇTİ | Lambader elle seçildi, kesit üretildi, Lambader adı ve Diğer kategorisiyle listeye eklendi. |
+| Kesitin editöre aktarımı | GEÇTİ | Lambader oda fotoğrafındaki konumunda ve Diğer kataloğunda göründü. |
+| Bölgesel renk dönüşümü | GEÇTİ | Lambader bordo oldu. Çevredeki oda piksellerinde görünür renk değişimi yoktu. |
+| Eşya kaldırma ve boş mekân | BAŞARISIZ | R07’de zeminde yeterli kesintisiz doku bulunmadı. Geçersiz önizleme açılmadı. Orijinal Fotoğrafla Devam Et üzerinden editör açıldı. |
+| Katalogdan dekor yerleştirme ve örtüşme | GEÇTİ | Kına tahtı sahneye eklendi. Fotoğraftaki koltukla örtüşme uyarısı görüldü. |
+| Kaydetme ve yeniden açma | GEÇTİ | `G21-R07-Kabul` kaydı, lambader rengi ve taht kompozisyonuyla tekrar açıldı. |
+| Canlı AR sahnesinde görüntüleme | GEÇTİ | Fiziksel hareket sonrası geçerli zemine dokunuldu. Dekor yerleşti ve mavi rehber kayboldu. |
+| Rengin AR kompozisyonuna aktarılması | GEÇTİ | İlk denemede bordo lambader özgün rengine dönüyordu. Düzeltmeden sonra aynı kayıtla Evimde Gör 2D önizlemesinde bordo PNG doğrulandı. |
+| Düzeltme sonrası canlı AR’de renk | TEST EDİLEMEDİ | İlk canlı yerleştirme doğrulandı. Düzeltme sonrasında kamera geçerli yüzey elde edemedi. Bordo rengin yerleştirilmiş dekor üzerinde tekrar görülmesi fiziksel teyit bekliyor. |
+| R08, organizatör SAM kesiti | GEÇTİ | A50’de beş sandalye ve bir sehpa adayı geldi. İlk sandalye kesiti onaylandı. |
+| R08 ürün alanları ve kayıt | GEÇTİ | `G21-R08-Sandalye`, Kına / Diğer, 48 × 86 cm, 150 TL, stok 1, krem renk seçeneği. Değerler test amaçlı girildi. |
+| R08 ürününü müşteri editöründe kullanma | GEÇTİ | Kına / Diğer’de kayıt görünür ve seçilebilir oldu. Gerçek SAM kesiti sahneye 150 TL ile eklendi. |
+
+AR düzeltmesi, PNG alınırken fotoğraf kesitini taşıyan widget ağacını yerinde tutar. Böylece shader yeniden başlatılıp kaynak rengi dışa aktarma karesine düşmez. Önceki ve sonraki görüntüler yerel klasörde tutulur.

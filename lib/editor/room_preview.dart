@@ -399,15 +399,18 @@ class _PositionedDecorState extends State<_PositionedDecor> {
     final png = item.photoBounds == null ? null : item.cutoutPng;
     return Positioned.fromRect(
       rect: bounds,
-      child: !interactive || png == null
+      // Dışa aktarırken kesit ağacını koru. PNG yakalanmadan önce
+      // renk shader’ının yeniden yüklenmesini önler.
+      child: png == null
           ? layer
           : FutureBuilder<CutoutAlpha?>(
               future: CutoutAlpha.load(png),
               builder: (context, snapshot) => _CutoutHitTest(
                 mask: snapshot.data,
-                child: snapshot.data == null
-                    ? IgnorePointer(child: layer)
-                    : layer,
+                child: IgnorePointer(
+                  ignoring: interactive && snapshot.data == null,
+                  child: layer,
+                ),
               ),
             ),
     );
