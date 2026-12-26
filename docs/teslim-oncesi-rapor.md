@@ -1,0 +1,36 @@
+# DEKORA teslim öncesi kontrolü
+
+G01–G18 kullanıcı onayıyla kapandı. Bu belge G19–G21 için ölçüm kaynaklarını, masaüstünde doğrulanan davranışları ve yeni fotoğraflarla A50 kontrolünü kaydeder.
+
+## G19 — Performans ve sınırlar
+
+| Bileşen | Ölçüm | Başarı ve sınır |
+|---|---|---|
+| SegFormer-B0 ADE20K `nvidia/segformer-b0-finetuned-ade-512-512`, rev. `489d5cd81a0b59fab9b7ea758d3548ebe99677da` | R01–R03 Mac CPU çıkarım ve son işlem 2,22 / 4,89 / 2,39 sn | EXIF sonrası koordinat ve maske boyutları doğrulandı. Ayna, kapı ve mobilya sınırları karışabiliyor. |
+| YOLO11n COCO `yolo11n.pt`, Ultralytics 8.3.235 | Aynı G05 örneklerinde 1,12 / 3,12 / 1,10 sn | Kutular fotoğraf sınırlarını korudu. Berjerin ayrı sınıfı yok. Özel dekorların bir kısmı ek profil veya elle seçim gerektiriyor. |
+| YOLOE `yoloe-11s-seg.pt`, yerel dekor istemleri | G06 servisinde Salon / Kına / Düğün ek YOLOE 8,85 / 3,89 / 3,78 sn. Rosetta CPU, tek istekler. Salon ölçümü derlemeyle çakıştı. | Sehpa ve avize gibi ek adaylar bulunabildi. Tül, fener ve benzer dekorlar her karede bulunmuyor. |
+| SAM ViT-B `facebook/sam-vit-base`, rev. `70c1a07f894ebb5b307fd9eaaee97b9dfc16068f` | Aynı üç örneğin otomatik SAM HTTP isteği 86,23 / 51,57 / 56,27 sn. İki alanlı Kına perde isteği 56,16 sn. | Uçtan uca süre tespit ve hazırlığı da içeriyor. Görünür parçalar şeffaf kesiliyor. İnce kenarlar kaçabiliyor. |
+| Bölgesel renk dönüşümü, Flutter `decor_recolor.frag` | Mac Flutter test motoru, Kına Pileli Bordo Fon, krem, 320 × 220. Widget kurulumundan bölgesel çizime 474,817 ms, ilk görüntünün alınmasına 501,459 ms. Tek soğuk örnek. | Süre dosya ve shader hazırlığını, çözmeyi ve test motorunu içeriyor. A50 kare süresi veya GPU ölçümü değildir. Organizatör kesitleri renk ipuçlarıyla bölgelere ayrılır. Belirsiz kesitler korunur. |
+| Spektral yüzey sentezi, OpenCV 4.9.0.80 ve NumPy 1.26.4 proje bağımlılıkları | G09 yerel HTTP, R05 22,24 sn, R06 21,66 sn. Güncel R04 isteği 14,12 sn, HTTP 200 ve 1448 × 1086 PNG. | Oda derinliği ve örtülen dokular tahminidir. Yetersiz destek varsa özgün fotoğrafa dönüş sunulur. |
+| ARCore ve Filament, A50 | Cihazda bulunan bir fiziksel oturumda ilk yüzey 29,325 sn, dokunma → görünür dekor 1,096 sn, toplam 86,564 sn | Önceki sürümün ölçümü panel hazırlığından sonra başlıyor. Güncellenen başlangıç düzeninin performansı için aynı koşullarda yeni fiziksel oturum gerekli. |
+
+Kaynaklar [G05–G06](../experiments/room-analysis/G05_G06_REPORT.md), [G06–G07](../experiments/room-analysis/G06_G07_REPORT.md), [G09 spektral](../experiments/room-analysis/G09_SPECTRAL_REPORT.md), [Salon önizlemesi](../experiments/room-analysis/G09_CORNER_REPORT.md) ve cihazın `ar_sessions.jsonl` kaydıdır. Farklı fotoğraf, işlem ve donanımlardaki süreler tek bir hız ortalamasına katılmadı. Etiketli karşılaştırma seti olmadığından doğruluk yüzdesi verilmedi.
+
+## G20 — Hata senaryoları
+
+| Senaryo | Beklenen davranış ve yapılan kontrol |
+|---|---|
+| Servis yok veya adres hatalı | Geçersiz adres widget testinde doğrulandı. Erişim hatası ve zaman aşımı ayrı mesaj verir. Servis keserek fiziksel tekrar yapılmadı. |
+| Kamera izni reddi | AR izin reddi durumunu, müşteri fotoğraf seçici kamera izni ve galeri yönlendirmesini gösterir. Kamera izninin fiziksel olarak reddedilmesi bekliyor. |
+| Geçersiz fotoğraf | Flutter seçim testi geçti. Yerel boş fotoğraf isteği analizde HTTP 400 ve SAM’de HTTP 422 ile reddedildi. SAM istemcisi boş girdiyi ve okunamayan servis yanıtını Türkçe açıklar. |
+| Boş katalog | Firma Kataloğu mevcut boş filtre mesajını gösterir. A50’de boş etkinlik filtresiyle kontrol edilebilir. |
+| Geçersiz ölçü veya bütçe | Pozitif cm ve geçerli TL giriş kuralları incelendi. Alternatif uygulama ve yeniden kayıt testi geçti. Hatalı girişler için fiziksel kontrol bekliyor. |
+| Yetersiz stok | Adet sınırında artış kapatılır ve neden gösterilir. Ürün eşleşirse tarihî tasarım anlık katalog stokuyla karşılaştırılır. Kayıtlı adet kendiliğinden değiştirilmez. |
+| Bağlantı kesintisi | İstek zaman aşımı veya ağ hatasıyla sonlanır. SAM, aracıdan bozuk yanıt gelirse anlaşılır mesaj gösterir. Yeni fotoğrafla işlem sırasında bağlantı kesme fiziksel kontrolü bekliyor. |
+| Kayıtlı tasarımı yeniden açma | Kayıt ve yeniden açma, yazma hatası ve bozuk kayıt testleri geçti. Okunamayan liste tekrar deneme sunar. |
+
+## G21 — A50 kabul adımları
+
+- **Müşteri** → **Mekânını Ekle** → galeriden daha önce kullanılmamış fotoğraf seç → **Mekânı Analiz Et** → maske ve kutuları kontrol et → **Bu Mekânla Tasarla** → ürün ekle ve **Kaydet** → **Tasarımlarım** üzerinden yeniden aç.
+- **Organizatör** → **Katalog** → **Fotoğraftan Ürün Ekle** → yeni fotoğraf seç → **Parçaları Bul** → kesiti onayla → **Kataloğa Ekle** → etkinlik filtresinde ürünü ve stok bilgisini doğrula.
+- Kamera iznini reddetme, analiz sırasında bağlantıyı kesme, geçersiz ölçü/bütçe girme ve stok sınırına ulaşma adımlarında ekranın anlaşılır mesaj verdiğini ve yeniden denenebildiğini kontrol et. USB reverse kullanılırken Wi-Fi’yi kapatmak yerel servisi kesmez.

@@ -1086,6 +1086,16 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   Widget _selectionDetails(DecorItem item) {
     final placement = _controller.placementOf(item)!;
     final product = item.product;
+    var stock = product?.stock;
+    if (product != null) {
+      for (final current in widget.products) {
+        if (current.id == product.id) {
+          stock = current.available ? current.stock : 0;
+          break;
+        }
+      }
+    }
+    final stockLimit = stock ?? 999;
     return Column(
       children: [
         if (product != null || item.hasEstimatedPrice)
@@ -1102,13 +1112,20 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
               ),
               Text('${placement.quantity}'),
               IconButton(
-                onPressed: placement.quantity >= (product?.stock ?? 999)
+                onPressed: placement.quantity >= stockLimit
                     ? null
                     : () =>
                           _controller.setQuantity(item, placement.quantity + 1),
                 icon: const Icon(Icons.add),
               ),
             ],
+          ),
+        if (stock != null && placement.quantity >= stockLimit)
+          Text(
+            placement.quantity > stockLimit
+                ? 'Yetersiz stok. Katalogda $stockLimit adet var.'
+                : 'Stok sınırına ulaşıldı ($stockLimit adet).',
+            textAlign: TextAlign.center,
           ),
         if (item.attribution case final attribution?)
           Padding(

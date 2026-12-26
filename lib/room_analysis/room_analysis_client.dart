@@ -70,6 +70,11 @@ Future<Map<String, dynamic>> extractPhotoParts(
 }) async {
   final client = http.Client();
   try {
+    if (image.isEmpty) {
+      throw const RoomAnalysisException(
+        'Fotoğraf boş. Başka bir JPEG veya PNG seç.',
+      );
+    }
     final isPng = image.first == 137;
     final request = http.MultipartRequest(
       'POST',
@@ -94,15 +99,34 @@ Future<Map<String, dynamic>> extractPhotoParts(
         .send(request)
         .then(http.Response.fromStream)
         .timeout(const Duration(minutes: 4));
-    final result =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (response.statusCode != 200) {
-      throw RoomAnalysisException(
-        result['detail'] is String
-            ? result['detail'] as String
-            : 'SAM kesiti hazırlanamadı.',
+      final fallback = switch (response.statusCode) {
+        400 ||
+        415 ||
+        422 => 'Fotoğraf işlenemedi. Geçerli bir JPEG veya PNG seç.',
+        413 => 'Fotoğraf çok büyük. Daha küçük bir fotoğraf seç.',
+        503 => 'SAM servisi henüz hazır değil. Biraz sonra tekrar dene.',
+        _ => 'SAM kesiti hazırlanamadı. Servisi kontrol edip tekrar dene.',
+      };
+      var message = fallback;
+      try {
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body case {'detail': final String detail}
+            when detail.trim().isNotEmpty) {
+          message = detail;
+        }
+      } on FormatException {
+        // Bağlantı aracısının HTML hata sayfasını kullanıcıya gösterme.
+      }
+      throw RoomAnalysisException(message);
+    }
+    final payload = jsonDecode(utf8.decode(response.bodyBytes));
+    if (payload is! Map<String, dynamic> || payload['candidates'] is! List) {
+      throw const FormatException(
+        'SAM servisinden geçerli kesit yanıtı alınamadı.',
       );
     }
+    final result = payload;
     if (analysisId != null && result['analysisId'] != analysisId) {
       throw const RoomAnalysisException(
         'Kesit bu analiz fotoğrafına ait değil.',
@@ -111,6 +135,10 @@ Future<Map<String, dynamic>> extractPhotoParts(
     return result;
   } on TimeoutException {
     throw const RoomAnalysisException('SAM işlemi zaman aşımına uğradı.');
+  } on FormatException {
+    throw const RoomAnalysisException(
+      'SAM servisinden geçerli kesit yanıtı alınamadı. Tekrar dene.',
+    );
   } on http.ClientException {
     throw const RoomAnalysisException('Mac’teki SAM servisine ulaşılamadı.');
   } finally {
