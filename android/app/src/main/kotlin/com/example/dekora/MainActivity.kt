@@ -134,6 +134,8 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             if (call.method == "temporaryDirectory") {
                 result.success(cacheDir.absolutePath)
+            } else if (call.method == "filesDirectory") {
+                result.success(filesDir.absolutePath)
             } else if (call.method == "logAr") {
                 android.util.Log.i("DEKORA_AR", call.argument<String>("message") ?: "")
                 result.success(null)

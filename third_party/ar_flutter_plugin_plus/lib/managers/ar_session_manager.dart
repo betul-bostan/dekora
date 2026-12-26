@@ -36,6 +36,7 @@ class ARSessionManager {
 
   /// Receives tracking state updates from the platform
   ARTrackingStateHandler? onTrackingStateChanged;
+  void Function()? onHorizontalSurfaceFound;
 
   /// Receives a callback when image tracking database configuration finishes
   ARImageTrackingConfiguredHandler? onImageTrackingConfigured;
@@ -142,6 +143,9 @@ class ARSessionManager {
                 .fromJson(arguments['transformation'] as List<dynamic>);
             onImageDetected!(imageName, transformation);
           }
+          break;
+        case 'onHorizontalSurfaceFound':
+          onHorizontalSurfaceFound?.call();
           break;
         case 'onTrackingState':
           if (onTrackingStateChanged != null) {

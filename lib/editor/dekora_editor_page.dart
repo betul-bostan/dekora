@@ -848,7 +848,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                 controller: _controller,
                 isolateDragUpdates: true,
                 exportMode: _exportingComposition,
-                paintOrder: _exportingComposition ? null : _editorPaintOrder(),
+                paintOrder: _editorPaintOrder(),
                 roomPhoto: _roomBackground?.photo,
                 roomAnalysis: _roomBackground?.analysis,
                 curtainTint: _photoCurtainTint,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -56,7 +57,43 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   ARAnchorManager? _anchors;
   ARNode? _node;
   Stopwatch? _cameraTime;
-  bool _loggedTracking = false;
+  int? _surfaceMs;
+  DateTime? _sessionStartedAt;
+  final _placementTimes = <int>[];
+  static Future<void> _metricsWrites = Future.value();
+
+  void _finishMetrics(String reason) {
+    final started = _sessionStartedAt;
+    final timer = _cameraTime;
+    if (started == null || timer == null) return;
+    _sessionStartedAt = null;
+    timer.stop();
+    final entry = jsonEncode({
+      'startedAt': started.toIso8601String(),
+      'firstSurfaceMs': _surfaceMs,
+      'tapToVisibleMs': _placementTimes.toList(),
+      'sessionMs': timer.elapsedMilliseconds,
+      'endReason': reason,
+    });
+    _metricsWrites = _metricsWrites.then((_) async {
+      try {
+        final path = await _paths.invokeMethod<String>('filesDirectory');
+        if (path == null) throw StateError('AR kayıt dizini yok.');
+        await File('$path/ar_sessions.jsonl')
+            .writeAsString('$entry\n', mode: FileMode.append, flush: true);
+        _log(entry);
+      } catch (error) {
+        _log('AR süreleri kaydedilemedi: $error');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _finishMetrics('dispose');
+    super.dispose();
+  }
+
   bool _placing = false;
   bool _saving = false;
   bool _closing = false;
@@ -70,8 +107,6 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
   Future<void> _startAr() async {
     if (_busy || _active || _closing) return;
-    _cameraTime = Stopwatch()..start();
-    _loggedTracking = false;
     setState(() {
       _state = _ArPageState.checking;
       _message = 'Kamera ve ARCore kontrol ediliyor…';
@@ -102,6 +137,10 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
       _panelPath ??= await _preparePanelFiles();
       if (!mounted || _closing) return;
+      _surfaceMs = null;
+      _placementTimes.clear();
+      _sessionStartedAt = DateTime.now().toUtc();
+      _cameraTime = Stopwatch()..start();
       setState(() {
         _state = _ArPageState.ar;
         _message = availability == 'SUPPORTED_INSTALLED'
@@ -136,6 +175,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
   void _showUnavailable(String message) {
     if (!mounted || _closing) return;
+    _finishMetrics('unavailable');
     setState(() {
       _clearPlacement();
       _viewId = null;
@@ -160,13 +200,8 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     _objects = objects;
     _anchors = ARAnchorManager(id);
     session.onPlaneOrPointTap = (results) => _onPlaneTapped(id, results);
-    session.onTrackingStateChanged = (state, reason) {
-      if (_isCurrent(id) && !_loggedTracking && state == 'TRACKING') {
-        _loggedTracking = true;
-        _log(
-          'Kamera isteği → ARCore takibi: ${_cameraTime?.elapsedMilliseconds} ms',
-        );
-      }
+    session.onHorizontalSurfaceFound = () {
+      if (_isCurrent(id)) _surfaceMs ??= _cameraTime?.elapsedMilliseconds;
     };
     try {
       await _setPlanes(session, true);
@@ -248,6 +283,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
         _placed = true;
         _placing = false;
       });
+      _placementTimes.add(elapsed.elapsedMilliseconds);
       _log('Geçerli yüzey → görünür dekor: ${elapsed.elapsedMilliseconds} ms');
     } catch (error) {
       _log('Yerleştirme tamamlanamadı: $error');
@@ -369,12 +405,14 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       _anchors = null;
       _message = 'Kamerayı açıp dekoru zemine yerleştir.';
     });
+    _finishMetrics('2d');
     // PlatformView kaldırıldığında eklentinin native dispose'u kamerayı kapatır.
   }
 
   Future<void> _close([bool checkMeasurements = false]) async {
     if (_closing) return;
     _closing = true;
+    _finishMetrics('close');
     setState(() {
       _state = _ArPageState.ready;
       _allowPop = true;

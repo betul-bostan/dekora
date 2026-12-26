@@ -114,6 +114,7 @@ internal class AndroidARView(
     private var isRotating = false
     private var lastRotationAngle = 0f
 
+    private var reportedHorizontalSurface = false
     private var lastTrackingState: TrackingState? = null
     private var lastTrackingFailureReason: TrackingFailureReason? = null
 
@@ -1652,6 +1653,14 @@ internal class AndroidARView(
                 if (showPlanes) {
                     val planes = session?.getAllTrackables(Plane::class.java) ?: emptyList()
                     planeRenderer.draw(planes, viewMatrix, projectionMatrix)
+                    if (!reportedHorizontalSurface && cameraTrackingState == TrackingState.TRACKING &&
+                        planes.any { it.trackingState == TrackingState.TRACKING &&
+                            it.type == Plane.Type.HORIZONTAL_UPWARD_FACING && it.subsumedBy == null }) {
+                        reportedHorizontalSurface = true
+                        activity.runOnUiThread {
+                            sessionManagerChannel.invokeMethod("onHorizontalSurfaceFound", null)
+                        }
+                    }
                 }
 
                 if (showFeaturePoints) {

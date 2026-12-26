@@ -61,10 +61,7 @@ class RoomPreview extends StatelessWidget {
             );
             final analysis = roomAnalysis;
             final photoRect =
-                !exportMode &&
-                    analysis != null &&
-                    roomPhoto != null &&
-                    !analysis.size.isEmpty
+                analysis != null && roomPhoto != null && !analysis.size.isEmpty
                 ? Alignment.center.inscribe(
                     applyBoxFit(
                       BoxFit.contain,
@@ -80,7 +77,9 @@ class RoomPreview extends StatelessWidget {
                 ? analysis?.curtain
                 : null;
             final warning =
-                photoRect != null && identical(roomPhoto, analysis!.photo)
+                !exportMode &&
+                    photoRect != null &&
+                    identical(roomPhoto, analysis!.photo)
                 ? roomOverlapWarning(analysis, photoRect, [
                     for (final entry in controller.placements.entries)
                       if (entry.value.opacity > 0 &&
@@ -110,7 +109,7 @@ class RoomPreview extends StatelessWidget {
                     )
                   else
                     const _RoomLayer(key: Key('layer-room')),
-                if (curtain != null)
+                if (!exportMode && curtain != null)
                   Positioned.fromRect(
                     rect: photoRect!,
                     child: LayoutBuilder(
