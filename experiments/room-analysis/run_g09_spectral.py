@@ -101,6 +101,10 @@ def separate_surfaces(rgb, wall, floor, ceiling, hole, protected, radius, manual
     return blend(rgb, canvas, hole, radius, base, manual)
 
 
+class WindowOverlap(ValueError):
+    """Düz duvar yönteminin pencereyle çakıştığı özel durum."""
+
+
 def reconstruct(rgb, ids, labels, mask, *, manual=None):
     h, w = mask.shape
 
@@ -131,7 +135,7 @@ def reconstruct(rgb, ids, labels, mask, *, manual=None):
     if manual is not None:
         uncertain &= ~manual
     if uncertain[:, radius:-radius].sum() > 0.1 * max(1, window.sum()):
-        raise ValueError("Pencere ile dekor güvenilir biçimde ayrılamadı.")
+        raise WindowOverlap("Pencere ile dekor güvenilir biçimde ayrılamadı.")
     # İki kenardaki zemin başlangıcını görüntü parlaklığı geçişiyle hassaslaştır.
     cols = np.flatnonzero(~hole.any(axis=0) & floor.any(axis=0))
     if (
@@ -272,7 +276,28 @@ def generate_spectral_preview(folder, result, decor, *, cutouts=()):
     removal = np.asarray(mask.resize(working.size, Image.Resampling.NEAREST)) > 127
     manual = np.zeros_like(removal)
     merge_manual_masks(manual, cutouts)
-    output, hole, _ = reconstruct(np.asarray(working), ids, labels, removal | manual, manual=manual if cutouts else None)
+    try:
+        output, hole, _ = reconstruct(
+            np.asarray(working), ids, labels, removal | manual, manual=manual if cutouts else None
+        )
+    except WindowOverlap:
+        # Sadece pencere çakışmasında iki düzlemli salonu ayrıca doğrula.
+        from run_g09_corner import synthesize
+
+        room = photo.copy()
+        room.thumbnail((1000, 1000))
+        fields = np.asarray(semantic.resize(room.size, Image.Resampling.NEAREST))
+        merged = np.asarray(mask.resize(room.size, Image.Resampling.NEAREST)) > 127
+        selected = np.zeros_like(merged)
+        merge_manual_masks(selected, cutouts)
+        if min(room.size)<256:
+            raise ValueError("Salon önizlemesi için çözünürlük yetersiz.")
+        try:
+            output, _, _, hole, _ = synthesize(np.asarray(room), fields, labels, merged | selected)
+        except (cv2.error, IndexError, np.linalg.LinAlgError, ArithmeticError) as error:
+            raise ValueError("Salon düzlemleri güvenilir biçimde belirlenemedi.") from error
+        if (selected & ~hole).any():
+            raise ValueError("Seçili parça korunan yüzeyle çakışıyor.")
     generated = Image.fromarray(output).resize(photo.size, Image.Resampling.LANCZOS)
     alpha = Image.fromarray(hole.astype(np.uint8) * 255).resize(
         photo.size, Image.Resampling.NEAREST
