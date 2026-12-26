@@ -24,8 +24,9 @@ internal class SimplePlaneRenderer {
         colorHandle = GLES20.glGetUniformLocation(program, "u_Color")
     }
 
-    fun draw(planes: Iterable<Plane>, viewMatrix: FloatArray, projectionMatrix: FloatArray) {
-        if (program == 0) return
+    fun draw(planes: Iterable<Plane>, viewMatrix: FloatArray, projectionMatrix: FloatArray): Boolean {
+        if (program == 0) return false
+        var drewHorizontal = false
         GLES20.glUseProgram(program)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -52,10 +53,12 @@ internal class SimplePlaneRenderer {
             GLES20.glEnableVertexAttribArray(positionHandle)
             GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 3 * 4, vertexBuffer)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_FAN, 0, vertices.size / 3)
+            drewHorizontal = drewHorizontal || plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING
             GLES20.glDisableVertexAttribArray(positionHandle)
         }
 
         GLES20.glDisable(GLES20.GL_BLEND)
+        return drewHorizontal
     }
 
     private fun buildTriangleFanVertices(polygon: FloatBuffer): FloatArray {

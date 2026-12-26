@@ -145,8 +145,8 @@ internal class AndroidARView(
     private lateinit var cloudAnchorHandler: CloudAnchorHandler
 
     private var onFrameUpdateListener: ((Long) -> Unit)? = null
-    private var isSessionResumed = false
-    private var pendingSessionResume = false
+    @Volatile private var isSessionResumed = false
+    @Volatile private var pendingSessionResume = false
     private lateinit var activityLifecycleCallbacks: Application.ActivityLifecycleCallbacks
 
     // Method channel handlers
@@ -548,12 +548,9 @@ internal class AndroidARView(
     }
 
     fun onResume() {
+        pendingSessionResume = true
         glSurfaceView.onResume()
-        if (!renderer.isSurfaceCreated) {
-            pendingSessionResume = true
-            return
-        }
-        resumeSessionInternal()
+        if (renderer.isSurfaceCreated) resumeSessionInternal()
     }
 
     fun onPause() {
@@ -568,10 +565,13 @@ internal class AndroidARView(
         glSurfaceView.onPause()
         activeAugmentedImages.clear()
         lastAugmentedImageUpdateMs.clear()
+        pendingSessionResume = false
         isSessionResumed = false
     }
 
     private fun resumeSessionInternal() {
+        if (!pendingSessionResume) return
+        pendingSessionResume = false
         try {
             session?.resume()
             isSessionResumed = true
@@ -1538,7 +1538,7 @@ internal class AndroidARView(
         private var viewportWidth: Int = 0
         private var viewportHeight: Int = 0
         private var lastRotation: Int = -1
-        var isSurfaceCreated = false
+        @Volatile var isSurfaceCreated = false
             private set
         private var hasSurface = false
         private var displayGeometryApplied = false
@@ -1652,10 +1652,9 @@ internal class AndroidARView(
 
                 if (showPlanes) {
                     val planes = session?.getAllTrackables(Plane::class.java) ?: emptyList()
-                    planeRenderer.draw(planes, viewMatrix, projectionMatrix)
+                    val drewHorizontal = planeRenderer.draw(planes, viewMatrix, projectionMatrix)
                     if (!reportedHorizontalSurface && cameraTrackingState == TrackingState.TRACKING &&
-                        planes.any { it.trackingState == TrackingState.TRACKING &&
-                            it.type == Plane.Type.HORIZONTAL_UPWARD_FACING && it.subsumedBy == null }) {
+                        drewHorizontal) {
                         reportedHorizontalSurface = true
                         activity.runOnUiThread {
                             sessionManagerChannel.invokeMethod("onHorizontalSurfaceFound", null)

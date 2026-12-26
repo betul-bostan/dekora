@@ -49,7 +49,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
   _ArPageState _state = _ArPageState.ready;
   String _message = 'Kamerayı açıp dekoru zemine yerleştir.';
-  String? _panelPath;
+  Future<String?>? _panelPreparation;
   int? _viewId;
   int _viewGeneration = 0;
   ARSessionManager? _session;
@@ -58,6 +58,8 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
   ARNode? _node;
   Stopwatch? _cameraTime;
   int? _surfaceMs;
+  int? _trackingMs;
+  int? _arRequestToViewMs;
   DateTime? _sessionStartedAt;
   final _placementTimes = <int>[];
   static Future<void> _metricsWrites = Future.value();
@@ -71,6 +73,8 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     final entry = jsonEncode({
       'startedAt': started.toIso8601String(),
       'firstSurfaceMs': _surfaceMs,
+      'arRequestToViewMs': _arRequestToViewMs,
+      'viewToCameraTrackingMs': _trackingMs,
       'tapToVisibleMs': _placementTimes.toList(),
       'sessionMs': timer.elapsedMilliseconds,
       'endReason': reason,
@@ -107,6 +111,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
 
   Future<void> _startAr() async {
     if (_busy || _active || _closing) return;
+    final startup = Stopwatch()..start();
     setState(() {
       _state = _ArPageState.checking;
       _message = 'Kamera ve ARCore kontrol ediliyor…';
@@ -135,8 +140,8 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
         return;
       }
 
-      _panelPath ??= await _preparePanelFiles();
-      if (!mounted || _closing) return;
+      _trackingMs = null;
+      _arRequestToViewMs = startup.elapsedMilliseconds;
       _surfaceMs = null;
       _placementTimes.clear();
       _sessionStartedAt = DateTime.now().toUtc();
@@ -147,11 +152,23 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
             ? _searching
             : 'Google Play Services for AR kurulumu gerekebilir.';
       });
+      _panelPreparation ??= _preparePanelAfterView();
     } catch (error) {
       _log('AR açılamadı: $error');
       _showUnavailable(
         'Kamera açılamadı. ARCore durumunu kontrol edip tekrar deneyin.',
       );
+    }
+  }
+
+  Future<String?> _preparePanelAfterView() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _closing) return null;
+    try {
+      return await _preparePanelFiles();
+    } catch (error) {
+      _log('AR paneli hazırlanamadı: $error');
+      return null;
     }
   }
 
@@ -200,6 +217,11 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     _objects = objects;
     _anchors = ARAnchorManager(id);
     session.onPlaneOrPointTap = (results) => _onPlaneTapped(id, results);
+    session.onTrackingStateChanged = (state, _) {
+      if (_isCurrent(id) && state == 'TRACKING') {
+        _trackingMs ??= _cameraTime?.elapsedMilliseconds;
+      }
+    };
     session.onHorizontalSurfaceFound = () {
       if (_isCurrent(id)) _surfaceMs ??= _cameraTime?.elapsedMilliseconds;
     };
@@ -233,9 +255,7 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     final session = _session;
     final anchors = _anchors;
     final objects = _objects;
-    final path = _panelPath;
-    if (session == null || anchors == null || objects == null || path == null)
-      return;
+    if (session == null || anchors == null || objects == null) return;
     final hit = results
         .where((result) => result.type == ARHitTestResultType.plane)
         .firstOrNull;
@@ -253,6 +273,13 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
     final anchor = ARPlaneAnchor(transformation: hit.worldTransform);
     var anchorAdded = false;
     try {
+      final path = await (_panelPreparation ??= _preparePanelAfterView());
+      if (!_isCurrent(id)) return;
+      if (path == null) {
+        _panelPreparation = null;
+        setState(() => _message = 'Dekor hazırlanamadı. Tekrar dokunun.');
+        return;
+      }
       anchorAdded = await anchors.addAnchor(anchor) ?? false;
       if (!_isCurrent(id)) return;
       if (!anchorAdded) throw StateError('ARCore anchor oluşturamadı.');
