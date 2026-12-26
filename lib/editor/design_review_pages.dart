@@ -13,6 +13,7 @@ import 'decor_item.dart';
 import 'design_store.dart';
 import 'editor_controller.dart';
 import 'room_preview.dart';
+import 'organizer_color_mask.dart';
 import 'regional_decor_color.dart';
 
 export '../app/customer_bottom_menu.dart' show SuggestionDestination;
@@ -66,7 +67,12 @@ class _DecorColorPageState extends State<DecorColorPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.item?.cutoutPng case final png?) {
+    final item = widget.item;
+    if (item != null && item.product != null) {
+      OrganizerColorMask.load(item).then((mask) {
+        if (mounted) setState(() => _validSamMask = mask != null);
+      });
+    } else if (item?.cutoutPng case final png?) {
       CutoutAlpha.load(png).then((mask) {
         if (mounted) setState(() => _validSamMask = mask != null);
       });
@@ -76,7 +82,9 @@ class _DecorColorPageState extends State<DecorColorPage> {
   bool get _canRecolor {
     final item = widget.item;
     if (item == null) return true;
-    if (item.cutoutPng != null) return _validSamMask == true;
+    if (item.cutoutPng != null || item.product != null) {
+      return _validSamMask == true;
+    }
     return supportsDecorColor(item);
   }
 
@@ -515,7 +523,9 @@ class _DecorColorPageState extends State<DecorColorPage> {
           SizedBox(width: 19 * s),
           Flexible(
             child: Text(
-              widget.item?.cutoutPng != null && _validSamMask == null
+              (widget.item?.cutoutPng != null ||
+                          widget.item?.product != null) &&
+                      _validSamMask == null
                   ? 'Kesit maskesi kontrol ediliyor.'
                   : _canRecolor
                   ? 'Bu renk için firma onayı gerekli.'

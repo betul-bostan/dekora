@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'catalog_product.dart';
 import 'decor_item.dart';
+import 'organizer_color_mask.dart';
 
 String? decorColorMask(DecorItem item) {
   final asset = item.assetPath;
@@ -20,6 +21,7 @@ bool supportsDecorColor(DecorItem item) =>
 
 class RegionalDecorColor extends StatefulWidget {
   const RegionalDecorColor({
+    this.organizer,
     this.asset,
     this.mask,
     this.cutout,
@@ -28,8 +30,11 @@ class RegionalDecorColor extends StatefulWidget {
     required this.emissive,
     required this.original,
     super.key,
-  }) : assert(cutout != null || (asset != null && mask != null));
+  }) : assert(
+         organizer != null || cutout != null || (asset != null && mask != null),
+       );
 
+  final DecorItem? organizer;
   final String? asset;
   final String? mask;
   final Uint8List? cutout;
@@ -92,7 +97,17 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
   Future<bool> _load() async {
     final program = await _program;
     if (!mounted) return false;
-    if (widget.cutout case final png?) {
+    if (widget.organizer case final item?) {
+      final region = await OrganizerColorMask.load(item);
+      if (!mounted || region == null) return false;
+      if (!await _decode(item.product!.png, width: region.width)) return false;
+      final mask = await region.decode();
+      if (!mounted) {
+        mask.dispose();
+        return false;
+      }
+      _decoded.add(mask);
+    } else if (widget.cutout case final png?) {
       // SAM alfa kanalı seçili bölgedir. Aynı kaynak ve maske kullanılır,
       // böylece fotoğrafın diğer nesneleri ve şeffaf bölgeler boyanmaz.
       if (!await _decode(png)) return false;
@@ -113,9 +128,13 @@ class _RegionalDecorColorState extends State<RegionalDecorColor> {
     return true;
   }
 
-  Future<bool> _decode(Uint8List bytes) async {
+  Future<bool> _decode(Uint8List bytes, {int? width}) async {
     if (!mounted) return false;
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: width,
+      allowUpscaling: false,
+    );
     try {
       final image = (await codec.getNextFrame()).image;
       if (!mounted) {

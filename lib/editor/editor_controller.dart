@@ -65,6 +65,15 @@ class EditorController extends ChangeNotifier {
   final Map<DecorItem, DecorPlacement> _placements = {};
   final List<EditorSnapshot> _undoStack = [];
   EditorSnapshot? _interactionStart;
+  final _dragRevision = ValueNotifier<int>(0);
+  ValueListenable<int> get dragRevision => _dragRevision;
+
+  @override
+  void dispose() {
+    _dragRevision.dispose();
+    super.dispose();
+  }
+
   DecorItem? _selectedItem;
   List<DecorItem> _layerOrder = List.of(DecorItem.values);
 
@@ -234,11 +243,21 @@ class EditorController extends ChangeNotifier {
     _interactionStart ??= EditorSnapshot(_placements);
   }
 
-  void moveTo(DecorItem item, {required double x, required double y}) {
+  void moveTo(
+    DecorItem item, {
+    required double x,
+    required double y,
+    bool sceneOnly = false,
+  }) {
     final current = _placements[item];
     if (current == null) return;
+    if (current.x == x && current.y == y) return;
     _placements[item] = current.copyWith(x: x, y: y);
-    notifyListeners();
+    if (sceneOnly && _interactionStart != null) {
+      _dragRevision.value++;
+    } else {
+      notifyListeners();
+    }
   }
 
   void scaleTo(DecorItem item, double scale) {

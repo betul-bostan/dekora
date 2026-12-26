@@ -842,23 +842,27 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
         children: [
           RepaintBoundary(
             key: _compositionKey,
-            child: RoomPreview(
-              controller: _controller,
-              exportMode: _exportingComposition,
-              paintOrder: _exportingComposition ? null : _editorPaintOrder(),
-              roomPhoto: _roomBackground?.photo,
-              roomAnalysis: _roomBackground?.analysis,
-              curtainTint: _photoCurtainTint,
-              curtainSelected: _photoCurtainSelected,
-              onCurtainTap: _exportingComposition
-                  ? null
-                  : () {
-                      _controller.select(null);
-                      setState(() => _photoCurtainSelected = true);
-                    },
-              roomPhotoLabel: _roomBackground?.generated == true
-                  ? generatedRoomPreviewLabel
-                  : null,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _controller.dragRevision,
+              builder: (context, _, _) => RoomPreview(
+                controller: _controller,
+                isolateDragUpdates: true,
+                exportMode: _exportingComposition,
+                paintOrder: _exportingComposition ? null : _editorPaintOrder(),
+                roomPhoto: _roomBackground?.photo,
+                roomAnalysis: _roomBackground?.analysis,
+                curtainTint: _photoCurtainTint,
+                curtainSelected: _photoCurtainSelected,
+                onCurtainTap: _exportingComposition
+                    ? null
+                    : () {
+                        _controller.select(null);
+                        setState(() => _photoCurtainSelected = true);
+                      },
+                roomPhotoLabel: _roomBackground?.generated == true
+                    ? generatedRoomPreviewLabel
+                    : null,
+              ),
             ),
           ),
           if (!_controller.isEmpty && !_exportingComposition)

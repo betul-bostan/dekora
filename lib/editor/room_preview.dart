@@ -18,6 +18,7 @@ class RoomPreview extends StatelessWidget {
   const RoomPreview({
     required this.controller,
     this.exportMode = false,
+    this.isolateDragUpdates = false,
     this.roomPhoto,
     this.roomPhotoLabel,
     this.roomAnalysis,
@@ -30,6 +31,7 @@ class RoomPreview extends StatelessWidget {
 
   final EditorController controller;
   final bool exportMode;
+  final bool isolateDragUpdates;
   final Uint8List? roomPhoto;
   final String? roomPhotoLabel;
   final RoomAnalysis? roomAnalysis;
@@ -193,6 +195,7 @@ class RoomPreview extends StatelessWidget {
                           !exportMode && controller.selectedItem == item,
                       controller: controller,
                       interactive: !exportMode,
+                      sceneOnly: isolateDragUpdates,
                     ),
                 ?warning,
                 if (!exportMode && controller.isEmpty)
@@ -285,7 +288,7 @@ Rect _decorBounds(DecorItem item, DecorPlacement placement, Rect area) {
   );
 }
 
-class _PositionedDecor extends StatelessWidget {
+class _PositionedDecor extends StatefulWidget {
   const _PositionedDecor({
     required this.item,
     required this.bounds,
@@ -294,6 +297,7 @@ class _PositionedDecor extends StatelessWidget {
     required this.isSelected,
     required this.controller,
     required this.interactive,
+    required this.sceneOnly,
     super.key,
   });
 
@@ -304,11 +308,41 @@ class _PositionedDecor extends StatelessWidget {
   final bool isSelected;
   final EditorController controller;
   final bool interactive;
+  final bool sceneOnly;
+
+  @override
+  State<_PositionedDecor> createState() => _PositionedDecorState();
+}
+
+class _PositionedDecorState extends State<_PositionedDecor> {
+  late Widget _art = _buildArt();
+
+  Widget _buildArt() => RepaintBoundary(
+    child: DecorArt(item: widget.item, tint: widget.placement.tint),
+  );
+
+  @override
+  void didUpdateWidget(covariant _PositionedDecor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.item, widget.item) ||
+        oldWidget.placement.tint != widget.placement.tint) {
+      _art = _buildArt();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final _PositionedDecor(
+      :bounds,
+      :placement,
+      :item,
+      :interactive,
+      :controller,
+      :isSelected,
+      :canvasSize,
+    ) = widget;
     final size = bounds.size;
-    Widget art = DecorArt(item: item, tint: placement.tint);
+    Widget art = _art;
     if (placement.opacity != 1) {
       art = Opacity(opacity: placement.opacity, child: art);
     }
@@ -331,6 +365,7 @@ class _PositionedDecor extends StatelessWidget {
                 );
                 controller.moveTo(
                   item,
+                  sceneOnly: widget.sceneOnly,
                   x: (current.x + details.delta.dx / canvasSize.width).clamp(
                     halfX,
                     1 - halfX,
@@ -478,9 +513,12 @@ class DecorArt extends StatelessWidget {
       return ColorFiltered(colorFilter: filter, child: art);
     }
     final mask = decorColorMask(item);
-    if (mask == null && item.cutoutPng == null) return art;
+    if (mask == null && item.cutoutPng == null && item.product == null) {
+      return art;
+    }
     return RegionalDecorColor(
-      key: ValueKey(item.assetPath ?? item.cutoutPng),
+      key: ValueKey(item.assetPath ?? item.cutoutPng ?? item.product?.png),
+      organizer: item.product == null ? null : item,
       asset: item.assetPath,
       mask: mask,
       cutout: item.cutoutPng,
