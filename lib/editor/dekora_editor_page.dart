@@ -135,8 +135,9 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
   void _attachRoomCutouts(RoomDesignBackground room) {
     final items = room.generated ? <DecorItem>[] : _photoItems(room);
     _controller.attachPhotoCutouts(room.analysis.analysisId, items);
-    if (items.isNotEmpty)
+    if (items.isNotEmpty) {
       _catalogCategory = room.analysis.approvedCutouts.first.category;
+    }
   }
 
   Future<void> _saveDesign() async {

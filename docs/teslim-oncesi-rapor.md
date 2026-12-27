@@ -37,7 +37,7 @@ Kaynaklar [G05–G06](../experiments/room-analysis/G05_G06_REPORT.md), [G06–G0
 
 ## G20–G21 — Samsung Galaxy A50 fiziksel kabul kaydı (26–27 Aralık 2026)
 
-Kullanıcı onayı bekleniyor. R07 ve R08 MediaScanner sonrasında Android dosya seçicide göründü. ADB ile okunan SHA-256 değerleri yerel dosyalarla aynı. Ham fotoğraflar ve ekran kanıtları Git dışında. Yerel kanıt klasörü `experiments/room-analysis/output/a50-g20-g21/`.
+G20 ve G21 kullanıcı tarafından onaylandı. R07 ve R08 MediaScanner sonrasında Android dosya seçicide göründü. ADB ile okunan SHA-256 değerleri yerel dosyalarla aynı. Ham fotoğraflar ve ekran kanıtları Git dışında. Yerel kanıt klasörü `experiments/room-analysis/output/a50-g20-g21/`.
 
 | Yerel girdi | Kaynak ve lisans |
 |---|---|
@@ -69,9 +69,21 @@ Kullanıcı onayı bekleniyor. R07 ve R08 MediaScanner sonrasında Android dosya
 | Kaydetme ve yeniden açma | GEÇTİ | `G21-R07-Kabul` kaydı, lambader rengi ve taht kompozisyonuyla tekrar açıldı. |
 | Canlı AR sahnesinde görüntüleme | GEÇTİ | Fiziksel hareket sonrası geçerli zemine dokunuldu. Dekor yerleşti ve mavi rehber kayboldu. |
 | Rengin AR kompozisyonuna aktarılması | GEÇTİ | İlk denemede bordo lambader özgün rengine dönüyordu. Düzeltmeden sonra aynı kayıtla Evimde Gör 2D önizlemesinde bordo PNG doğrulandı. |
-| Düzeltme sonrası canlı AR’de renk | TEST EDİLEMEDİ | İlk canlı yerleştirme doğrulandı. Düzeltme sonrasında kamera geçerli yüzey elde edemedi. Bordo rengin yerleştirilmiş dekor üzerinde tekrar görülmesi fiziksel teyit bekliyor. |
+| Düzeltme sonrası canlı AR’de renk | GEÇTİ | Kullanıcı sonraki fiziksel denemede AR renk testini onayladı. |
 | R08, organizatör SAM kesiti | GEÇTİ | A50’de beş sandalye ve bir sehpa adayı geldi. İlk sandalye kesiti onaylandı. |
 | R08 ürün alanları ve kayıt | GEÇTİ | `G21-R08-Sandalye`, Kına / Diğer, 48 × 86 cm, 150 TL, stok 1, krem renk seçeneği. Değerler test amaçlı girildi. |
 | R08 ürününü müşteri editöründe kullanma | GEÇTİ | Kına / Diğer’de kayıt görünür ve seçilebilir oldu. Gerçek SAM kesiti sahneye 150 TL ile eklendi. |
 
 AR düzeltmesi, PNG alınırken fotoğraf kesitini taşıyan widget ağacını yerinde tutar. Böylece shader yeniden başlatılıp kaynak rengi dışa aktarma karesine düşmez. Önceki ve sonraki görüntüler yerel klasörde tutulur.
+
+## G22 — A50 release kurulumu
+
+- Flutter statik analizi uygulama ve test kaynaklarında sorun bildirmedi. Üçüncü taraf eklenti kaynakları uygulamanın lint kapsamı dışında, Android derlemesinde doğrulanır.
+- İlk tam Flutter koşusunda eski menü ve görünürlük beklentileri hata verdi. Testler güncel sekme ve düğmelere uyarlandı. Son tam koşudaki 47 başarılı teste ek olarak son pano testi kendi tekrarında geçti.
+- Release için Android internet izni eklendi. Açık HTTP yalnız `127.0.0.1` adresine izin verir. Android lint açık `includeSubdomains` niteliğini istedi. Düzeltilen yapı release derlemesini tamamladı.
+- Kullanıcı uygulaması kaldırılmadan önce özel verileri erişimi kısıtlı yerel arşive alındı ve arşiv bütünlüğü doğrulandı. `com.example.dekora.delivery` ilk kurulum, boş tasarım listesi ve ilk kamera izin istemiyle doğrulandı. Eski uygulama ve kayıtları cihazda duruyor.
+- Release müşteri akışında USB servisinden gerçek R07 analizi döndü. Katalog perdesi sahneye eklendi, `G22-Release-Kabul` adıyla kaydedildi ve tekrar açıldı. Evimde Gör kompozisyonu ve izin sonrası canlı kamera açılışı doğrulandı.
+- APK 87.773.551 bayt. SHA-256 `026cd4204311f76be6038d606e28722ef835ce9b17304b9b72718bfd6fa9b210`. Yerel teslim konumu `delivery/dekora-a50-release-arm64.apk`. Ekran kanıtları `experiments/room-analysis/output/a50-g22/` altında Git dışında tutulur.
+- Release AR testinde izin verildikten sonra canlı kamera açıldı. Kullanıcının telefonu fiziksel olarak çevirmesiyle mavi rehber oluştu. Geçerli yüzeye dokununca perde yerleşti, rehber gizlendi ve Görünümü Kaydet etkinleşti. Üretilen Galeri PNG'si telefondan okunabildi.
+- Release organizatör akışında R08 SAM kesitleri geldi. Kına / Diğer kategorisine stok 1, krem seçeneği ve test fiyatı 150 TL ile sandalye kaydedildi. Aynı ürün müşteri editöründe seçilip sahneye eklendi.
+- Müşteri analizi, kayıt, organizatör kesiti ve canlı AR için release kaynaklı işlev kaybı gözlenmedi. Karşılaştırma bu fiziksel akışlarla sınırlıdır. Üretim imzalama anahtarı ayrı bir teslim koşuludur. Mevcut APK geliştirme anahtarıyla imzalanmış release derlemesidir.

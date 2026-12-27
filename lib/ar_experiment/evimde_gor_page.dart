@@ -232,8 +232,9 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       }
     } catch (error) {
       _log('AR oturumu açılamadı: $error');
-      if (_isCurrent(id))
+      if (_isCurrent(id)) {
         _showUnavailable('AR oturumu başlatılamadı. Tekrar deneyin.');
+      }
     }
   }
 
@@ -402,8 +403,9 @@ class _EvimdeGorPageState extends State<EvimdeGorPage> {
       if (mounted) _notice('Görünüm Galeri’de DEKORA klasörüne kaydedildi.');
     } catch (error) {
       _log('AR görünümü kaydedilemedi: $error');
-      if (mounted)
+      if (mounted) {
         _notice('Görünüm kaydedilemedi. Dekoru kadraja alıp tekrar deneyin.');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

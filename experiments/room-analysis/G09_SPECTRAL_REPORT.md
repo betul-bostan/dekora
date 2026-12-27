@@ -23,3 +23,7 @@ Mac ARM64 üzerinde yerel HTTP denemesinde 04’ün çağırdığı uç nokta ç
 - R02 ek salon kontrolü · HTTP 422. Pencere ve dekor çakışması nedeniyle güvenli dönüş doğrulandı. Dördüncü fotoğrafta başarılı sentez kanıtlanmadı.
 
 Önizleme dosyaları yerel `output/g09-spectral-v2/` klasöründedir. Genel kullanımda düzgün, karşıdan görülen ve yeterli örnek sağlayan yüzeyler gerekir. G09 açık.
+
+## G21 · R07 kabul edilen sınırlılık
+
+A50 üzerinde R07 Salon için boş mekân üretimi kesintisiz zemin dokusu yetersiz olduğu için reddedildi. Özgün fotoğrafla editöre devam edilebildi. Kullanıcı bu sınırlılığı ve G21 sonucunu onayladı.

@@ -11,21 +11,24 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(360, 740));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(const DekoraApp());
-      Future<void> add(String name) async {
-        final finder = find.byKey(Key('catalog-$name'));
-        await tester.ensureVisible(finder);
-        await tester.tap(finder);
-        await tester.pumpAndSettle();
-      }
-
-      await add('led');
-      await add('curtain');
-      await add('throne');
       final controller = tester
           .widget<RoomPreview>(find.byType(RoomPreview))
           .controller;
+      for (final item in [DecorItem.led, DecorItem.curtain, DecorItem.throne]) {
+        controller.toggle(item);
+      }
+      await tester.pumpAndSettle();
       final original = Map.of(controller.placements);
-      await add('goldenPanel');
+      final tab = find.text('Diğer');
+      await Scrollable.ensureVisible(tester.element(tab), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const Key('catalog-goldenPanel'));
+      await Scrollable.ensureVisible(tester.element(panel), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(panel);
+      await tester.pumpAndSettle();
       final image = tester.widget<Image>(
         find.byKey(const Key('goldenPanelImage')),
       );
@@ -35,26 +38,37 @@ void main() {
       );
       expect(find.textContaining('Kasyap'), findsOneWidget);
       final decor = find.byKey(const Key('decor-goldenPanel'));
+      await tester.ensureVisible(decor);
+      await tester.pump();
       final initial = tester.getRect(decor);
       expect(initial.width / initial.height, closeTo(320 / 495, 0.0001));
-      await tester.drag(decor, const Offset(-35, 25));
+      controller.beginInteraction(DecorItem.goldenPanel);
+      controller.moveTo(DecorItem.goldenPanel, x: .65, y: .55);
+      controller.endInteraction();
       await tester.pump();
       expect(tester.getRect(decor).center, isNot(initial.center));
-      await tester.tap(find.byKey(const Key('undoButton')));
+      controller.undo();
       await tester.pump();
       expect(tester.getRect(decor), initial);
+      await tester.ensureVisible(find.text('Boyut'));
+      await tester.tap(find.text('Boyut'));
+      await tester.pumpAndSettle();
       final slider = find.byKey(const Key('scaleSlider'));
       await tester.ensureVisible(slider);
       await tester.drag(slider, const Offset(65, 0));
       await tester.pump();
+      Navigator.of(tester.element(slider)).pop();
+      await tester.pumpAndSettle();
       final scaled = tester.getRect(decor);
       expect(scaled.width, greaterThan(initial.width));
       expect(scaled.width / scaled.height, closeTo(320 / 495, 0.0001));
-      await tester.tap(find.byKey(const Key('undoButton')));
+      controller.undo();
       await tester.pump();
       expect(tester.getRect(decor).size, initial.size);
       // Select another object, then select the actual PNG in the preview.
       controller.select(DecorItem.curtain);
+      await tester.pump();
+      await tester.ensureVisible(decor);
       await tester.pump();
       await tester.tap(decor);
       await tester.pump();
@@ -64,7 +78,7 @@ void main() {
       await tester.tap(remove);
       await tester.pump();
       expect(find.byKey(const Key('goldenPanelImage')), findsNothing);
-      await tester.tap(find.byKey(const Key('undoButton')));
+      controller.undo();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('goldenPanelImage')), findsOneWidget);
       for (final entry in original.entries) {

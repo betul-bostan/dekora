@@ -31,6 +31,10 @@ android {
 
     buildTypes {
         release {
+            // The A50 delivery APK can coexist with the user's current data.
+            if (System.getenv("DEKORA_ISOLATED_RELEASE") == "1") {
+                applicationIdSuffix = ".delivery"
+            }
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

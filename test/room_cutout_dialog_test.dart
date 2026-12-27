@@ -108,8 +108,13 @@ void main() {
     await tester.tap(find.text('Çapraz Tül'));
     await tester.tap(find.text('Uygula'));
     await tester.pumpAndSettle();
-    expect(find.text('Çapraz Tül'), findsOneWidget);
+    expect(find.text('Çapraz Tül'), findsNothing);
     expect(find.text('Koltuk'), findsNothing);
+    await tester.ensureVisible(find.text('Eşyalar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eşyalar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çapraz Tül'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Bu Mekânla Tasarla'));
     await tester.tap(find.text('Bu Mekânla Tasarla'));

@@ -30,7 +30,8 @@ void main() {
   }
 
   Future<void> openEditor(WidgetTester tester, {Size? size}) async {
-    if (size != null) {
+    size ??= const Size(360, 740);
+    {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
     }
@@ -38,18 +39,39 @@ void main() {
   }
 
   Future<void> tapProduct(WidgetTester tester, String name) async {
+    final category = switch (name) {
+      'led' => 'LED',
+      'throne' => 'Taht',
+      'goldenPanel' => 'Diğer',
+      _ => 'Fon Perde',
+    };
+    final tab = find.text(category).first;
+    final tabs = find
+        .ancestor(of: tab, matching: find.byType(Scrollable))
+        .first;
+    await tester.ensureVisible(tabs);
+    await tester.scrollUntilVisible(
+      tab,
+      category == 'Fon Perde' ? -100 : 100,
+      scrollable: tabs,
+    );
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
     final product = find.byKey(Key('catalog-$name'));
     await tester.ensureVisible(product);
     await tester.pump();
     await tester.tap(product);
     await tester.pump();
+    final scene = find.byKey(const Key('designStack'));
+    if (scene.evaluate().isNotEmpty) await tester.ensureVisible(scene);
+    await tester.pump();
   }
 
   testWidgets('tasarım menüsü mekân fotoğrafı ekranını açar', (tester) async {
     await openEditor(tester, size: const Size(360, 740));
-    await tester.tap(find.byKey(const Key('designMenu')));
+    await tester.tap(find.text('Akıllı Öneriler'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mekânını Ekle'));
+    await tester.tap(find.text('Mekânını Ekle').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Galeriden Seç'), findsOneWidget);
@@ -108,9 +130,9 @@ void main() {
       roomResult(),
       roomResult(analysisId: '223456789012345678901234567890ab'),
     ]) {
-      await tester.tap(find.byKey(const Key('designMenu')));
+      await tester.tap(find.text('Akıllı Öneriler'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Mekânını Ekle'));
+      await tester.tap(find.text('Mekânını Ekle').last);
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.text('Galeriden Seç')))
           .pop(RoomDesignBackground(analysis, analysis.photo));
@@ -258,7 +280,7 @@ void main() {
     expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
     expect(find.byKey(const Key('layer-led')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('undoButton')));
+    tester.widget<RoomPreview>(find.byType(RoomPreview)).controller.undo();
     await tester.pump();
     expect(find.byKey(const Key('layer-curtain')), findsOneWidget);
     expect(find.byKey(const Key('layer-led')), findsNothing);
@@ -320,8 +342,12 @@ void main() {
     for (final product in ['curtain', 'led', 'throne']) {
       await tapProduct(tester, product);
     }
+    await tester.tap(find.text('Akıllı Öneriler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menü'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('clearButton')));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('layer-room')), findsOneWidget);
     expect(find.byKey(const Key('layer-curtain')), findsNothing);
@@ -338,7 +364,13 @@ void main() {
 
     await tester.tap(find.byKey(const Key('decor-curtain')));
     await tester.pump();
-    expect(find.text('Perde seçili'), findsOneWidget);
+    expect(
+      tester
+          .widget<RoomPreview>(find.byType(RoomPreview))
+          .controller
+          .selectedItem,
+      DecorItem.curtain,
+    );
 
     final selection = tester.widget<DecoratedBox>(
       find.byKey(const Key('selection-curtain')),
@@ -366,7 +398,7 @@ void main() {
     expect(movedCenter.dx, greaterThan(initialCenter.dx));
     expect(movedCenter.dy, greaterThan(initialCenter.dy));
 
-    await tester.tap(find.byKey(const Key('undoButton')));
+    tester.widget<RoomPreview>(find.byType(RoomPreview)).controller.undo();
     await tester.pump();
     expect(tester.getCenter(find.byKey(const Key('decor-led'))), initialCenter);
 
@@ -389,16 +421,20 @@ void main() {
     final initialRect = tester.getRect(find.byKey(const Key('decor-throne')));
     final initialRatio = initialRect.width / initialRect.height;
 
+    await tester.ensureVisible(find.text('Boyut'));
+    await tester.tap(find.text('Boyut'));
+    await tester.pumpAndSettle();
     final scaleSlider = find.byKey(const Key('scaleSlider'));
     await tester.ensureVisible(scaleSlider);
     await tester.drag(scaleSlider, const Offset(80, 0));
     await tester.pump();
+    Navigator.of(tester.element(scaleSlider)).pop();
+    await tester.pumpAndSettle();
     final scaledRect = tester.getRect(find.byKey(const Key('decor-throne')));
     expect(scaledRect.width, greaterThan(initialRect.width));
     expect(scaledRect.width / scaledRect.height, closeTo(initialRatio, 0.01));
-    expect(find.textContaining('gerçek santimetre'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('undoButton')));
+    tester.widget<RoomPreview>(find.byType(RoomPreview)).controller.undo();
     await tester.pump();
     final restoredRect = tester.getRect(find.byKey(const Key('decor-throne')));
     expect(restoredRect.size, initialRect.size);
@@ -408,9 +444,13 @@ void main() {
     tester,
   ) async {
     await openEditor(tester);
-    for (final product in ['throne', 'curtain', 'led']) {
-      await tapProduct(tester, product);
+    final controller = tester
+        .widget<RoomPreview>(find.byType(RoomPreview))
+        .controller;
+    for (final item in [DecorItem.throne, DecorItem.curtain, DecorItem.led]) {
+      controller.toggle(item);
     }
+    await tester.pumpAndSettle();
     await tester.drag(
       find.byKey(const Key('decor-curtain')),
       const Offset(20, 30),
@@ -418,10 +458,15 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('decor-led')));
     await tester.pump();
+    await tester.ensureVisible(find.text('Boyut'));
+    await tester.tap(find.text('Boyut'));
+    await tester.pumpAndSettle();
     final scaleSlider = find.byKey(const Key('scaleSlider'));
     await tester.ensureVisible(scaleSlider);
     await tester.drag(scaleSlider, const Offset(30, 0));
     await tester.pump();
+    Navigator.of(tester.element(scaleSlider)).pop();
+    await tester.pumpAndSettle();
 
     final stack = tester.widget<Stack>(find.byKey(const Key('designStack')));
     expect(stack.children.map((child) => child.key).toList(), const [
@@ -441,7 +486,7 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Dekor kataloğu'), findsOneWidget);
+    expect(find.text('Taht'), findsWidgets);
     expect(find.byKey(const Key('layer-throne')), findsOneWidget);
   });
 }

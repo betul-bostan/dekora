@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:dekora/editor/catalog_product.dart';
 import 'package:dekora/editor/decor_item.dart';
 import 'package:dekora/editor/design_review_pages.dart';

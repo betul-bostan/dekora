@@ -194,8 +194,9 @@ class _RoomAnalysisPageState extends State<RoomAnalysisPage> {
                 decoration: const InputDecoration(labelText: 'Parça adı'),
                 onChanged: (value) => refresh(() => name = value),
                 onFieldSubmitted: (_) {
-                  if (name.trim().isNotEmpty)
+                  if (name.trim().isNotEmpty) {
                     Navigator.pop(context, (name.trim(), category));
+                  }
                 },
               ),
               DropdownButtonFormField<String>(
