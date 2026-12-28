@@ -260,7 +260,7 @@ Rect _decorBounds(DecorItem item, DecorPlacement placement, Rect area) {
       height: bounds.height * area.height * placement.scale,
     );
   }
-  final (widthFraction, heightFraction, aspect) = switch (item) {
+  final (widthFraction, heightFraction, aspect) = switch (item.catalogSource) {
     _ when item.sampleCurtain != null || item.assetCategory == 'Fon Perde' => (
       .78,
       .55,
@@ -451,7 +451,7 @@ class DecorArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = tint;
-    final art = switch (item) {
+    final art = switch (item.catalogSource) {
       _ when item.sampleCurtain != null => Image.asset(
         item.assetPath!,
         fit: BoxFit.contain,
@@ -486,7 +486,11 @@ class DecorArt extends StatelessWidget {
       DecorItem.throne => CustomPaint(painter: _ThronePainter()),
       DecorItem.goldenPanel => Image.asset(
         item.assetPath!,
-        key: const Key('goldenPanelImage'),
+        key: Key(
+          item.instanceId == null
+              ? 'goldenPanelImage'
+              : 'goldenPanelImage-${item.instanceId}',
+        ),
         fit: BoxFit.contain,
         semanticLabel: 'Altın kabartmalı pano, şeffaf fotoğraf kesiti',
       ),

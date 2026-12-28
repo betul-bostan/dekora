@@ -71,7 +71,12 @@ void main() {
     );
     final restored = SavedDesign.fromJson(saved.toJson());
     expect(restored.id, '1');
-    expect(restored.placements, {cheaper: placement});
+    expect(restored.placements, hasLength(2));
+    expect(restored.placements[cheaper], placement.copyWith(quantity: 1));
+    expect(
+      restored.placements.keys.every((item) => item.catalogSource == cheaper),
+      isTrue,
+    );
     expect(restored.layerOrder.first, cheaper);
     expect(knownTotal(restored.placements), 530000);
   });

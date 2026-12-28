@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:dekora/editor/decor_item.dart';
+import 'package:dekora/editor/design_review_pages.dart';
+import 'package:dekora/app/delivery_store.dart';
 import 'package:dekora/editor/design_store.dart';
 import 'package:dekora/editor/editor_controller.dart';
 import 'package:dekora/room_analysis/room_analysis_client.dart';
@@ -143,6 +145,78 @@ void main() {
       expect(room.analysis.cutouts.single.removalMask, part.removalMask);
       expect(room.analysis.approvedCutouts, isEmpty);
     }
+  });
+
+  test(
+    'örnekler bağımsız kalır, dosya ve talep aynı katmanları taşır',
+    () async {
+      final item = DecorItem.kinaProducts.first;
+      final controller = EditorController()..toggle(item);
+      addTearDown(controller.dispose);
+      controller.setQuantity(item, 3, stockLimit: 3);
+      controller.setQuantity(item, 4, stockLimit: 3);
+      expect(controller.quantityOf(item), 3);
+      final copies = controller.instancesOf(item).toList();
+      expect(copies.map((part) => part.name).toSet(), hasLength(3));
+      expect(
+        copies.map((part) => controller.placementOf(part)!.x).toSet(),
+        hasLength(3),
+      );
+      final second = copies[1];
+      controller.beginInteraction(second);
+      controller.moveTo(second, x: .65, y: .6);
+      controller.scaleTo(second, 1.3);
+      controller.endInteraction();
+      controller.personalize(second, tint: 0xff29252a, opacity: .9);
+      expect(controller.placementOf(item)!.tint, isNull);
+      expect(controller.placementOf(item)!.scale, 1);
+      final saved = SavedDesign(
+        id: '273',
+        name: 'Üç perde',
+        placements: controller.placements,
+        layerOrder: controller.layerOrder,
+      );
+      final store = DesignStore(directory: () async => directory);
+      await store.save(saved);
+      final restored = (await store.list()).single;
+      final package = ImportedRequest.fromJson(saved.toJson());
+      expect(restored.placements, saved.placements);
+      expect(
+        restored.layerOrder,
+        saved.layerOrder
+            .where(
+              (part) =>
+                  saved.placements.containsKey(part) ||
+                  DecorItem.values.contains(part),
+            )
+            .toList(),
+      );
+      expect(package.design.placements, saved.placements);
+      expect(knownTotal(restored.placements), item.unitPrice! * 3);
+      controller.select(second);
+      controller.removeSelected();
+      expect(controller.quantityOf(item), 2);
+      expect(knownTotal(controller.placements), item.unitPrice! * 2);
+      expect(controller.placementOf(copies.last), isNotNull);
+      controller.setQuantity(copies.last, 1);
+      expect(controller.instancesOf(item).single, copies.last);
+    },
+  );
+
+  test('eski toplu adet aynı fiyatla bağımsız örneklere açılır', () {
+    final item = DecorItem.kinaProducts.first;
+    final legacy = SavedDesign(
+      id: '274',
+      name: 'Eski kayıt',
+      placements: {item: const DecorPlacement(x: .5, y: .4, quantity: 3)},
+      layerOrder: [...DecorItem.values, item],
+    );
+    final restored = SavedDesign.fromJson(
+      jsonDecode(jsonEncode(legacy.toJson())) as Map<String, dynamic>,
+    );
+    expect(restored.placements, hasLength(3));
+    expect(restored.placements[item], const DecorPlacement(x: .5, y: .4));
+    expect(knownTotal(restored.placements), knownTotal(legacy.placements));
   });
 
   test('silme yalnız seçilen tasarım dosyasını kaldırır', () async {

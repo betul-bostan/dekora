@@ -54,6 +54,76 @@ class DecorPlacement {
   int get hashCode => Object.hash(x, y, scale, tint, opacity, quantity);
 }
 
+/// Place extra copies around the source. Keep every center distinct even
+/// when many copies must share a small scene.
+DecorPlacement _offsetCopy(
+  DecorPlacement source,
+  Iterable<DecorPlacement> occupied,
+  int sequence,
+) {
+  final centers = {
+    for (final placement in occupied) (placement.x, placement.y),
+  };
+  const directions = [
+    (1, 0),
+    (-1, 0),
+    (0, 1),
+    (0, -1),
+    (1, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+  ];
+  for (var ring = 1; ring <= 5; ring++) {
+    for (final (dx, dy) in directions) {
+      final x = (source.x + dx * ring * .07).clamp(.16, .84);
+      final y = (source.y + dy * ring * .06).clamp(.16, .84);
+      if (!centers.contains((x, y))) {
+        return source.copyWith(x: x, y: y, quantity: 1);
+      }
+    }
+  }
+  for (var i = sequence; ; i++) {
+    final x = .22 + ((i * 137) % 997) / 2000;
+    final y = .24 + ((i * 199) % 991) / 2000;
+    if (!centers.contains((x, y))) {
+      return source.copyWith(x: x, y: y, quantity: 1);
+    }
+  }
+}
+
+/// Legacy records counted extra units without separate transforms.
+({Map<DecorItem, DecorPlacement> placements, List<DecorItem> order})
+expandLegacyQuantities(
+  Map<DecorItem, DecorPlacement> placements,
+  List<DecorItem> order,
+) {
+  if (!placements.values.any((placement) => placement.quantity > 1)) {
+    return (placements: placements, order: order);
+  }
+  final expanded = <DecorItem, DecorPlacement>{
+    for (final entry in placements.entries)
+      entry.key: entry.value.copyWith(quantity: 1),
+  };
+  final ordered = <DecorItem>[];
+  final reserved = {...order, ...placements.keys};
+  var sequence = 0;
+  for (final item in {...order, ...placements.keys}) {
+    ordered.add(item);
+    final placement = placements[item];
+    if (placement == null) continue;
+    for (var i = 1; i < placement.quantity; i++) {
+      DecorItem copy;
+      do {
+        copy = item.asInstance('${++sequence}');
+      } while (!reserved.add(copy));
+      expanded[copy] = _offsetCopy(placement, expanded.values, sequence);
+      ordered.add(copy);
+    }
+  }
+  return (placements: expanded, order: ordered);
+}
+
 class EditorSnapshot {
   EditorSnapshot(Map<DecorItem, DecorPlacement> placements)
     : placements = Map.unmodifiable(placements);
@@ -75,6 +145,7 @@ class EditorController extends ChangeNotifier {
   }
 
   DecorItem? _selectedItem;
+  int _instanceSequence = 0;
   List<DecorItem> _layerOrder = List.of(DecorItem.values);
 
   List<DecorItem> get layerOrder => List.unmodifiable(_layerOrder);
@@ -83,12 +154,13 @@ class EditorController extends ChangeNotifier {
     Map<DecorItem, DecorPlacement> placements,
     List<DecorItem> order,
   ) {
+    final restored = expandLegacyQuantities(placements, order);
     _placements
       ..clear()
-      ..addAll(placements);
+      ..addAll(restored.placements);
     _layerOrder = [
-      ...order,
-      ...DecorItem.values.where((item) => !order.contains(item)),
+      ...restored.order,
+      ...DecorItem.values.where((item) => !restored.order.contains(item)),
     ];
     _undoStack.clear();
     _interactionStart = null;
@@ -104,6 +176,14 @@ class EditorController extends ChangeNotifier {
   bool get isEmpty => _placements.isEmpty;
 
   DecorPlacement? placementOf(DecorItem item) => _placements[item];
+
+  Iterable<DecorItem> instancesOf(DecorItem item) => _layerOrder.where(
+    (placed) =>
+        placed.catalogSource == item.catalogSource &&
+        _placements.containsKey(placed),
+  );
+
+  int quantityOf(DecorItem item) => instancesOf(item).length;
 
   static DecorPlacement defaultPlacement(DecorItem item) {
     if (item.photoBounds case final bounds?) {
@@ -153,11 +233,17 @@ class EditorController extends ChangeNotifier {
   }
 
   void toggle(DecorItem item) {
-    _recordUndo();
-    if (_placements.containsKey(item)) {
-      _placements.remove(item);
-      if (_selectedItem == item) _selectedItem = null;
+    final copies = instancesOf(item).toList();
+    if (copies.isNotEmpty) {
+      final selected = _selectedItem;
+      final removed = selected != null && copies.contains(selected)
+          ? selected
+          : copies.last;
+      _recordUndo();
+      _placements.remove(removed);
+      if (_selectedItem == removed) _selectedItem = null;
     } else {
+      _recordUndo();
       final index = _layerOrder.indexOf(item);
       if (index == -1) {
         _layerOrder.add(item);
@@ -188,26 +274,57 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setQuantity(DecorItem item, int value) {
-    final current = _placements[item];
-    if (current == null ||
+  void setQuantity(DecorItem item, int value, {int? stockLimit}) {
+    final copies = instancesOf(item).toList();
+    if (copies.isEmpty ||
+        item.photoBounds != null ||
         value < 1 ||
         value > 999 ||
-        value == current.quantity) {
+        value == copies.length) {
       return;
     }
+    final limit = stockLimit ?? item.product?.stock ?? 999;
+    if (value > copies.length && value > limit) return;
     _recordUndo();
-    _placements[item] = current.copyWith(quantity: value);
+    if (value > copies.length) {
+      final source = _placements[item] ?? _placements[copies.last]!;
+      for (var i = copies.length; i < value; i++) {
+        DecorItem copy;
+        do {
+          copy = item.asInstance('${++_instanceSequence}');
+        } while (_layerOrder.contains(copy));
+        _placements[copy] = _offsetCopy(
+          source,
+          _placements.values,
+          _instanceSequence,
+        );
+        _layerOrder.add(copy);
+      }
+    } else {
+      // Preserve the instance through which the quantity dialog was opened.
+      final keep = _placements.containsKey(item) ? item : copies.first;
+      for (final copy
+          in copies.reversed
+              .where((copy) => copy != keep)
+              .take(copies.length - value)) {
+        _placements.remove(copy);
+      }
+      if (!_placements.containsKey(_selectedItem)) _selectedItem = keep;
+    }
     notifyListeners();
   }
 
   void applyProposal(Map<DecorItem, DecorPlacement> proposal) {
-    if (mapEquals(_placements, proposal)) return;
+    final restored = expandLegacyQuantities(
+      proposal,
+      {...proposal.keys, ..._layerOrder}.toList(),
+    );
+    if (mapEquals(_placements, restored.placements)) return;
     _recordUndo();
     _placements
       ..clear()
-      ..addAll(proposal);
-    _layerOrder = {...proposal.keys, ..._layerOrder}.toList();
+      ..addAll(restored.placements);
+    _layerOrder = restored.order;
     if (!_placements.containsKey(_selectedItem)) _selectedItem = null;
     notifyListeners();
   }

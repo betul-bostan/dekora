@@ -93,6 +93,8 @@ class DecorItem {
     this.estimatedUnitPrice,
     this.estimatedWidthCm,
     this.estimatedHeightCm,
+    this.catalogBase,
+    this.instanceId,
   });
 
   factory DecorItem.photoCutout(
@@ -1751,6 +1753,33 @@ class DecorItem {
         estimatedHeightCm: height.toDouble(),
       ),
   ]);
+
+  final DecorItem? catalogBase;
+  final String? instanceId;
+  DecorItem get catalogSource => catalogBase ?? this;
+
+  DecorItem asInstance(String id) {
+    final source = catalogSource;
+    return DecorItem(
+      '${source.name}#$id',
+      source.label,
+      source.icon,
+      assetPath: source.assetPath,
+      cutoutPng: source.cutoutPng,
+      photoBounds: source.photoBounds,
+      sourceAnalysisId: source.sourceAnalysisId,
+      imageAspectRatio: source.imageAspectRatio,
+      attribution: source.attribution,
+      product: source.product,
+      sampleCurtain: source.sampleCurtain,
+      assetCategory: source.assetCategory,
+      estimatedUnitPrice: source.estimatedUnitPrice,
+      estimatedWidthCm: source.estimatedWidthCm,
+      estimatedHeightCm: source.estimatedHeightCm,
+      catalogBase: source,
+      instanceId: id,
+    );
+  }
 
   final String name;
   final String label;

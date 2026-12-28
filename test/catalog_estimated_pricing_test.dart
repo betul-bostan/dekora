@@ -104,7 +104,11 @@ void main() {
       expect(restored.placements.keys.last.heightCm, second.heightCm);
 
       controller.removeSelected();
-      expect(knownTotal(controller.placements), first.unitPrice);
+      expect(controller.quantityOf(second), 2);
+      expect(
+        knownTotal(controller.placements),
+        first.unitPrice! + second.unitPrice! * 2,
+      );
     }
     expect(ids, hasLength(180));
 

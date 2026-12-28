@@ -34,47 +34,55 @@ class SavedDesign {
     (item) => DecorItem.values.contains(item) || placements.containsKey(item),
   );
 
-  Map<String, Object> toJson({bool includeLocalPhoto = false}) => {
-    'version': 1,
-    'id': id,
-    'name': name,
-    'event': ?event,
-    if (previewPng case final png?) 'previewPng': base64Encode(png),
-    // Ham mekân fotoğrafı yalnız cihazdaki tasarım dosyasına yazılır.
-    if (includeLocalPhoto && localBackground != null)
-      'localRoom': _encodeRoom(localBackground!, localCurtainTint),
-    'layerOrder': _storedOrder.map((item) => item.name).toList(),
-    'items': [
-      for (final (z, item) in _storedOrder.indexed)
-        if (placements[item] case final placement?)
-          {
-            'decorId': item.name,
-            'x': placement.x,
-            'y': placement.y,
-            'scale': placement.scale,
-            'z': z,
-            if (item.product case final product?) 'product': product.toJson(),
-            if (item.cutoutPng case final cutout?) ...{
-              'cutoutPng': base64Encode(cutout),
-              'cutoutCategory': item.assetCategory,
-              'cutoutAspectRatio': item.imageAspectRatio!,
-              'cutoutName': item.label,
-              if (includeLocalPhoto && item.photoBounds != null) ...{
-                'sourceAnalysisId': item.sourceAnalysisId,
-                'photoBounds': [
-                  item.photoBounds!.left,
-                  item.photoBounds!.top,
-                  item.photoBounds!.right,
-                  item.photoBounds!.bottom,
-                ],
+  Map<String, Object> toJson({bool includeLocalPhoto = false}) {
+    // One image payload per product, with separate transforms per instance.
+    final encodedSources = <String>{};
+    return {
+      'version': 1,
+      'id': id,
+      'name': name,
+      'event': ?event,
+      if (previewPng case final png?) 'previewPng': base64Encode(png),
+      // Ham mekân fotoğrafı yalnız cihazdaki tasarım dosyasına yazılır.
+      if (includeLocalPhoto && localBackground != null)
+        'localRoom': _encodeRoom(localBackground!, localCurtainTint),
+      'layerOrder': _storedOrder.map((item) => item.name).toList(),
+      'items': [
+        for (final (z, item) in _storedOrder.indexed)
+          if (placements[item] case final placement?)
+            {
+              'decorId': item.catalogSource.name,
+              'instanceId': ?item.instanceId,
+              'x': placement.x,
+              'y': placement.y,
+              'scale': placement.scale,
+              'z': z,
+              if (encodedSources.add(item.catalogSource.name)) ...{
+                if (item.product case final product?)
+                  'product': product.toJson(),
+                if (item.cutoutPng case final cutout?) ...{
+                  'cutoutPng': base64Encode(cutout),
+                  'cutoutCategory': item.assetCategory,
+                  'cutoutAspectRatio': item.imageAspectRatio!,
+                  'cutoutName': item.label,
+                  if (includeLocalPhoto && item.photoBounds != null) ...{
+                    'sourceAnalysisId': item.sourceAnalysisId,
+                    'photoBounds': [
+                      item.photoBounds!.left,
+                      item.photoBounds!.top,
+                      item.photoBounds!.right,
+                      item.photoBounds!.bottom,
+                    ],
+                  },
+                },
               },
+              'tint': ?placement.tint,
+              'opacity': placement.opacity,
+              'quantity': placement.quantity,
             },
-            'tint': ?placement.tint,
-            'opacity': placement.opacity,
-            'quantity': placement.quantity,
-          },
-    ],
-  };
+      ],
+    };
+  }
 
   factory SavedDesign.fromJson(Map<String, dynamic> json) {
     if (json['version'] != 1 ||
@@ -92,11 +100,8 @@ class SavedDesign {
     final cutouts = <RoomCutout>[];
     final placements = <DecorItem, DecorPlacement>{};
     final byLayer = <int, DecorItem>{};
-    for (final raw in json['items'] as List) {
-      if (raw is! Map<String, dynamic>) {
-        throw const FormatException('Tasarım parçası geçersiz.');
-      }
-      final matches = {
+    final sources = {
+      for (final item in {
         ...DecorItem.values,
         ...DecorItem.sampleCurtains,
         ...DecorItem.weddingFlowers,
@@ -106,10 +111,16 @@ class SavedDesign {
         ...DecorItem.brideProducts,
         ...DecorItem.birthdayProducts,
         ...DecorItem.genderRevealProducts,
-      }.where((e) => e.name == raw['decorId']);
-      final DecorItem item;
-      if (matches.isNotEmpty) {
-        item = matches.single;
+      })
+        item.name: item,
+    };
+    for (final raw in json['items'] as List) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Tasarım parçası geçersiz.');
+      }
+      DecorItem item;
+      if (sources[raw['decorId']] case final source?) {
+        item = source;
       } else if (raw['cutoutPng'] case final String encoded) {
         final id = raw['decorId'];
         final aspect = raw['cutoutAspectRatio'];
@@ -183,6 +194,15 @@ class SavedDesign {
         }
       } else {
         throw const FormatException('Kayıtta tanınmayan dekor var.');
+      }
+      sources[item.name] = item;
+      final instanceId = raw['instanceId'];
+      if (instanceId != null) {
+        if (instanceId is! String ||
+            !RegExp(r'^\d{1,15}$').hasMatch(instanceId)) {
+          throw const FormatException('Dekor örneği kimliği geçersiz.');
+        }
+        item = item.asInstance(instanceId);
       }
       double number(String key, double min, double max) {
         final value = raw[key];
@@ -311,11 +331,12 @@ class SavedDesign {
         heightCm: (room['heightCm'] as num?)?.toDouble(),
       );
     }
+    final restored = expandLegacyQuantities(placements, order);
     return SavedDesign(
       id: json['id'] as String,
       name: json['name'] as String,
-      placements: placements,
-      layerOrder: order,
+      placements: restored.placements,
+      layerOrder: restored.order,
       event: json['event'] is String ? json['event'] as String : null,
       previewPng: preview,
       localBackground: background,
@@ -396,8 +417,9 @@ Uint8List _roomImage(Object? value) {
       bytes[0] == 255 &&
       bytes[1] == 216 &&
       bytes[2] == 255;
-  if (!png && !jpeg)
+  if (!png && !jpeg) {
     throw const FormatException('Kayıtlı oda görseli geçersiz.');
+  }
   return bytes;
 }
 

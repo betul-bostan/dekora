@@ -157,7 +157,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Adedi artır'));
     await tester.pumpAndSettle();
-    expect(controller.placementOf(item)!.quantity, 2);
+    expect(controller.quantityOf(item), 2);
+    final copy = controller.instancesOf(item).last;
+    expect(copy.instanceId, isNotNull);
+    expect(find.byKey(Key('layer-${copy.name}')), findsOneWidget);
+    expect(
+      controller.placementOf(copy)!.x,
+      isNot(controller.placementOf(item)!.x),
+    );
     expect(knownTotal(controller.placements), 30000);
     expect(
       tester

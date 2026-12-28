@@ -666,9 +666,22 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
           widget.alternatives.where((candidate) {
             if (item.catalogCategory == null ||
                 candidate.catalogCategory != item.catalogCategory ||
-                proposal.containsKey(candidate) ||
+                candidate.catalogSource == item.catalogSource ||
                 (candidate.product != null &&
-                    candidate.product!.stock < placement.quantity)) {
+                    (!candidate.product!.available ||
+                        candidate.product!.stock <
+                            placement.quantity +
+                                proposal.entries
+                                    .where(
+                                      (entry) =>
+                                          entry.key.catalogSource ==
+                                          candidate.catalogSource,
+                                    )
+                                    .fold<int>(
+                                      0,
+                                      (sum, entry) =>
+                                          sum + entry.value.quantity,
+                                    )))) {
               return false;
             }
             final price = candidate.unitPrice;
@@ -707,7 +720,13 @@ class _DesignSuggestionsPageState extends State<DesignSuggestionsPage> {
             return a.unitPrice!.compareTo(b.unitPrice!);
           });
       if (candidates.isEmpty) continue;
-      final replacement = candidates.first;
+      final candidate = candidates.first;
+      var replacement = candidate;
+      var instance = 0;
+      while (proposal.containsKey(replacement) ||
+          items.containsKey(replacement)) {
+        replacement = candidate.asInstance('${++instance}');
+      }
       proposal = {
         for (final entry in proposal.entries)
           (entry.key == item ? replacement : entry.key): entry.value,

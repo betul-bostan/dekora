@@ -823,7 +823,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     );
   }
 
-  int? _decorDepth(DecorItem item) => switch (item) {
+  int? _decorDepth(DecorItem item) => switch (item.catalogSource) {
     _ when item.sampleCurtain != null => 0,
     DecorItem.led => 1,
     DecorItem.throne => 2,
@@ -941,7 +941,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     ),
   );
 
-  String _categoryOf(DecorItem item) => switch (item) {
+  String _categoryOf(DecorItem item) => switch (item.catalogSource) {
     _ when item.sampleCurtain != null => 'Fon Perde',
     _ when DecorItem.weddingFlowers.contains(item) => 'Çiçek',
     DecorItem.led => 'LED',
@@ -1037,7 +1037,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
               final item = items[index];
               return _CatalogCard(
                 item: item,
-                isAdded: _controller.selectedItems.contains(item),
+                isAdded: _controller.quantityOf(item) > 0,
                 onTap: () =>
                     item.photoBounds != null &&
                         _controller.placementOf(item) != null
@@ -1119,7 +1119,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       builder: (context) => ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
-          final quantity = _controller.placementOf(item)?.quantity;
+          final quantity = _controller.quantityOf(item);
           return AlertDialog(
             title: const Text('Adet'),
             content: Column(
@@ -1131,22 +1131,30 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                   children: [
                     IconButton(
                       tooltip: 'Adedi azalt',
-                      onPressed: quantity == null || quantity <= 1
+                      onPressed: quantity <= 1
                           ? null
-                          : () => _controller.setQuantity(item, quantity - 1),
+                          : () => _controller.setQuantity(
+                              item,
+                              quantity - 1,
+                              stockLimit: stockLimit,
+                            ),
                       icon: const Icon(Icons.remove),
                     ),
                     Text('$quantity', key: const Key('detailQuantity')),
                     IconButton(
                       tooltip: 'Adedi artır',
-                      onPressed: quantity == null || quantity >= stockLimit
+                      onPressed: quantity == 0 || quantity >= stockLimit
                           ? null
-                          : () => _controller.setQuantity(item, quantity + 1),
+                          : () => _controller.setQuantity(
+                              item,
+                              quantity + 1,
+                              stockLimit: stockLimit,
+                            ),
                       icon: const Icon(Icons.add),
                     ),
                   ],
                 ),
-                if (stock != null && quantity != null && quantity >= stockLimit)
+                if (stock != null && quantity >= stockLimit)
                   Text(
                     quantity > stockLimit
                         ? 'Yetersiz stok. Katalogda $stockLimit adet var.'

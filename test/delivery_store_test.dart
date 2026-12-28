@@ -82,7 +82,13 @@ void main() {
     expect(imported.placements[item]!.tint, 0xffae4062);
     expect(imported.placements[item]!.opacity, .66);
     expect(knownTotal(imported.placements), 330150);
-    expect(imported.placements.keys.single.product!.png, orderedEquals(image));
+    expect(imported.placements, design.placements);
+    expect(imported.placements, hasLength(3));
+    for (final placed in imported.placements.keys) {
+      expect(placed.product!.png, orderedEquals(image));
+    }
+    final items = (design.toJson()['items'] as List).cast<Map>();
+    expect(items.where((entry) => entry.containsKey('product')), hasLength(1));
     payload = null;
     expect(await store.import('request'), isNull);
     expect((await store.requests()).single.id, design.id);
