@@ -183,6 +183,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     setState(() => _saving = true);
     final placements = _controller.placements;
     final layers = _controller.layerOrder;
+    final background = _roomBackground;
+    final curtainTint = _photoCurtainTint;
     Uint8List? cover;
     if (widget.deliveryStore != null) {
       try {
@@ -199,10 +201,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       layerOrder: layers,
       event: _event,
       previewPng: cover,
-      localBackground:
-          placements.keys.any((item) => item.sourceAnalysisId != null)
-          ? _roomBackground
-          : null,
+      localBackground: background,
+      localCurtainTint: curtainTint,
     );
     try {
       await _designStore.save(design);
@@ -234,7 +234,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
     _roomBackground = design.localBackground;
     if (_roomBackground != null) _catalogCategory = 'Diğer';
     _photoCurtainSelected = false;
-    _photoCurtainTint = null;
+    _photoCurtainTint = design.localCurtainTint;
     _controller.openDesign(design.placements, design.layerOrder);
   }
 
@@ -584,6 +584,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                                       label: 'Renk',
                                       icon: Icons.palette_outlined,
                                       scale: s,
+                                      stacked: true,
                                       onPressed:
                                           selected == null &&
                                               !_photoCurtainSelected
@@ -591,12 +592,13 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                                           : _color,
                                     ),
                                   ),
-                                  SizedBox(width: 18 * s),
+                                  SizedBox(width: 10 * s),
                                   Expanded(
                                     child: _EditorAction(
                                       label: 'Boyut',
                                       icon: Icons.zoom_out_map_rounded,
                                       scale: s,
+                                      stacked: true,
                                       onPressed:
                                           selected == null ||
                                               selected.photoBounds != null
@@ -604,13 +606,28 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                                           : () => _size(selected),
                                     ),
                                   ),
-                                  SizedBox(width: 18 * s),
+                                  SizedBox(width: 10 * s),
+                                  Expanded(
+                                    child: _EditorAction(
+                                      label: 'Adet',
+                                      icon: Icons.layers_outlined,
+                                      scale: s,
+                                      stacked: true,
+                                      onPressed:
+                                          selected != null &&
+                                              selected.photoBounds == null
+                                          ? () => _editQuantity(selected)
+                                          : null,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10 * s),
                                   Expanded(
                                     child: _EditorAction(
                                       key: const Key('removeSelectedButton'),
                                       label: 'Sil',
                                       icon: Icons.delete_outline,
                                       scale: s,
+                                      stacked: true,
                                       iconColor: _editorBurgundy,
                                       onPressed: selected == null
                                           ? null
@@ -619,7 +636,8 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
                                   ),
                                 ],
                               ),
-                              if (selected != null) _selectionDetails(selected),
+                              if (selected?.attribution != null)
+                                _attribution(selected!),
                             ],
                           ),
                         ),
@@ -1084,8 +1102,7 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
         if (mounted) _controller.endInteraction();
       });
 
-  Widget _selectionDetails(DecorItem item) {
-    final placement = _controller.placementOf(item)!;
+  Future<void> _editQuantity(DecorItem item) async {
     final product = item.product;
     var stock = product?.stock;
     if (product != null) {
@@ -1097,49 +1114,70 @@ class _DekoraEditorPageState extends State<DekoraEditorPage> {
       }
     }
     final stockLimit = stock ?? 999;
-    return Column(
-      children: [
-        if (product != null || item.hasEstimatedPrice)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('Adet'),
-              IconButton(
-                onPressed: placement.quantity <= 1
-                    ? null
-                    : () =>
-                          _controller.setQuantity(item, placement.quantity - 1),
-                icon: const Icon(Icons.remove),
-              ),
-              Text('${placement.quantity}'),
-              IconButton(
-                onPressed: placement.quantity >= stockLimit
-                    ? null
-                    : () =>
-                          _controller.setQuantity(item, placement.quantity + 1),
-                icon: const Icon(Icons.add),
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          final quantity = _controller.placementOf(item)?.quantity;
+          return AlertDialog(
+            title: const Text('Adet'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(item.label, textAlign: TextAlign.center),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Adedi azalt',
+                      onPressed: quantity == null || quantity <= 1
+                          ? null
+                          : () => _controller.setQuantity(item, quantity - 1),
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Text('$quantity', key: const Key('detailQuantity')),
+                    IconButton(
+                      tooltip: 'Adedi artır',
+                      onPressed: quantity == null || quantity >= stockLimit
+                          ? null
+                          : () => _controller.setQuantity(item, quantity + 1),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+                if (stock != null && quantity != null && quantity >= stockLimit)
+                  Text(
+                    quantity > stockLimit
+                        ? 'Yetersiz stok. Katalogda $stockLimit adet var.'
+                        : 'Stok sınırına ulaşıldı ($stockLimit adet).',
+                    textAlign: TextAlign.center,
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Bitti'),
               ),
             ],
-          ),
-        if (stock != null && placement.quantity >= stockLimit)
-          Text(
-            placement.quantity > stockLimit
-                ? 'Yetersiz stok. Katalogda $stockLimit adet var.'
-                : 'Stok sınırına ulaşıldı ($stockLimit adet).',
-            textAlign: TextAlign.center,
-          ),
-        if (item.attribution case final attribution?)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              '${attribution.author} · ${attribution.license}\n'
-              '${attribution.sourceUrl}\n${attribution.licenseUrl}\n'
-              '${attribution.changes}',
-              key: const Key('decorAttribution'),
-              style: const TextStyle(fontSize: 11, color: _editorInk),
-            ),
-          ),
-      ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _attribution(DecorItem item) {
+    final attribution = item.attribution!;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        '${attribution.author} · ${attribution.license}\n'
+        '${attribution.sourceUrl}\n${attribution.licenseUrl}\n'
+        '${attribution.changes}',
+        key: const Key('decorAttribution'),
+        style: const TextStyle(fontSize: 11, color: _editorInk),
+      ),
     );
   }
 }
@@ -1159,6 +1197,7 @@ class _EditorAction extends StatelessWidget {
     this.height = 84,
     this.filled = false,
     this.emphasis = false,
+    this.stacked = false,
     this.iconColor = _editorGold,
     super.key,
   });
@@ -1169,6 +1208,7 @@ class _EditorAction extends StatelessWidget {
   final double height;
   final bool filled;
   final bool emphasis;
+  final bool stacked;
   final Color iconColor;
   final VoidCallback? onPressed;
 
@@ -1177,33 +1217,33 @@ class _EditorAction extends StatelessWidget {
     final s = scale;
     final foreground = filled
         ? _editorCream
-        : emphasis
+        : emphasis || stacked
         ? _editorBurgundy
         : _editorInk;
+    final content = [
+      Icon(
+        icon,
+        size: (stacked ? 37 : 45) * s,
+        color: onPressed == null
+            ? null
+            : emphasis || stacked
+            ? foreground
+            : iconColor,
+      ),
+      SizedBox(width: stacked ? 0 : 21 * s, height: stacked ? 5 * s : 0),
+      Text(
+        label,
+        style: TextStyle(
+          fontSize: (emphasis ? 31 : 28) * s,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ];
     final child = FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 45 * s,
-            color: onPressed == null
-                ? null
-                : emphasis
-                ? foreground
-                : iconColor,
-          ),
-          SizedBox(width: 21 * s),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: (emphasis ? 31 : 28) * s,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
+      child: stacked
+          ? Column(mainAxisSize: MainAxisSize.min, children: content)
+          : Row(mainAxisSize: MainAxisSize.min, children: content),
     );
     final corners = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(21 * s),

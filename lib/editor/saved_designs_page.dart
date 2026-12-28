@@ -26,11 +26,13 @@ class SavedDesignsPage extends StatefulWidget {
     required this.store,
     this.onNew,
     this.onNavigate,
+    this.onDeleted,
     super.key,
   });
 
   final DesignStore store;
   final Future<void> Function()? onNew;
+  final ValueChanged<String>? onDeleted;
   final ValueChanged<SuggestionDestination>? onNavigate;
 
   @override
@@ -40,6 +42,7 @@ class SavedDesignsPage extends StatefulWidget {
 class _SavedDesignsPageState extends State<SavedDesignsPage> {
   late Future<List<SavedDesign>> _designs;
   String _query = '';
+  String? _deletingId;
 
   @override
   void initState() {
@@ -48,6 +51,43 @@ class _SavedDesignsPageState extends State<SavedDesignsPage> {
   }
 
   void _reload() => setState(() => _designs = widget.store.list());
+
+  Future<void> _deleteDesign(SavedDesign design) async {
+    if (_deletingId != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Tasarımı Sil'),
+        content: const Text('Bu tasarımı silmek istediğinizden emin misiniz?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _deletingId != null) return;
+    setState(() => _deletingId = design.id);
+    try {
+      await widget.store.delete(design.id);
+      if (!mounted) return;
+      widget.onDeleted?.call(design.id);
+      _reload();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tasarım silinemedi. Tekrar deneyin.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deletingId = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -255,7 +295,12 @@ class _SavedDesignsPageState extends State<SavedDesignsPage> {
                 key: ValueKey('saved-design-${design.id}'),
                 design: design,
                 scale: s,
-                onEdit: () => Navigator.of(context).pop(design),
+                onEdit: () {
+                  if (_deletingId == null) Navigator.of(context).pop(design);
+                },
+                onDelete: _deletingId == null
+                    ? () => _deleteDesign(design)
+                    : null,
               ),
             ),
         ],
@@ -277,12 +322,14 @@ class _SavedDesignCard extends StatelessWidget {
     required this.design,
     required this.scale,
     required this.onEdit,
+    required this.onDelete,
     super.key,
   });
 
   final SavedDesign design;
   final double scale;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   String _dateLabel() {
     // Yerel editör, tasarım kimliğini ilk taslak açılışında zaman damgasından üretir.
@@ -387,22 +434,15 @@ class _SavedDesignCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        PopupMenuButton<bool>(
-                          tooltip: 'Tasarım işlemleri',
-                          padding: EdgeInsets.zero,
+                        IconButton(
+                          tooltip: 'Tasarımı sil',
+                          onPressed: onDelete,
+                          visualDensity: VisualDensity.compact,
                           icon: Icon(
-                            Icons.more_horiz,
+                            Icons.delete_outline,
                             color: _burgundy,
                             size: 44 * s,
                           ),
-                          style: IconButton.styleFrom(
-                            minimumSize: Size.square(48 * s),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onSelected: (_) => onEdit(),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: true, child: Text('Düzenle')),
-                          ],
                         ),
                       ],
                     ),

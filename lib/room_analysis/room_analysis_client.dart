@@ -167,6 +167,8 @@ class RoomCurtain {
   final int highlight;
   final bool sourceBurgundy;
 
+  String get encodedAlpha => base64Encode(_alpha);
+
   bool contains(Offset pixel) {
     if (!bounds.contains(pixel)) return false;
     final x = (pixel.dx - bounds.left).floor();

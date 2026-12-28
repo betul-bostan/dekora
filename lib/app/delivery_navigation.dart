@@ -142,6 +142,8 @@ class _DeliveryHomeState extends State<DeliveryHome> {
       MaterialPageRoute(
         builder: (_) => SavedDesignsPage(
           store: _designs,
+          onDeleted: (id) =>
+              _drafts.removeWhere((_, draft) => draft.savedId == id),
           onNew: _openEditor,
           onNavigate: _navigateFromSuggestions,
         ),

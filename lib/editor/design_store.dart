@@ -17,6 +17,7 @@ class SavedDesign {
     this.event,
     this.previewPng,
     this.localBackground,
+    this.localCurtainTint,
   }) : placements = Map.unmodifiable(placements),
        layerOrder = List.unmodifiable(layerOrder);
 
@@ -27,6 +28,7 @@ class SavedDesign {
   final String? event;
   final Uint8List? previewPng;
   final RoomDesignBackground? localBackground;
+  final int? localCurtainTint;
 
   Iterable<DecorItem> get _storedOrder => layerOrder.where(
     (item) => DecorItem.values.contains(item) || placements.containsKey(item),
@@ -40,14 +42,7 @@ class SavedDesign {
     if (previewPng case final png?) 'previewPng': base64Encode(png),
     // Ham mekân fotoğrafı yalnız cihazdaki tasarım dosyasına yazılır.
     if (includeLocalPhoto && localBackground != null)
-      'localRoom': {
-        'analysisId': localBackground!.analysis.analysisId,
-        'photo': base64Encode(localBackground!.analysis.photo),
-        'width': localBackground!.analysis.size.width,
-        'height': localBackground!.analysis.size.height,
-        'widthCm': ?localBackground!.widthCm,
-        'heightCm': ?localBackground!.heightCm,
-      },
+      'localRoom': _encodeRoom(localBackground!, localCurtainTint),
     'layerOrder': _storedOrder.map((item) => item.name).toList(),
     'items': [
       for (final (z, item) in _storedOrder.indexed)
@@ -282,25 +277,36 @@ class SavedDesign {
           width * height > 40000000) {
         throw const FormatException('Kaydedilen oda fotoğrafı geçersiz.');
       }
-      final photo = base64Decode(data);
-      if (photo.length < 3 ||
-          photo[0] != 0xff ||
-          photo[1] != 0xd8 ||
-          photo[2] != 0xff) {
-        throw const FormatException('Oda fotoğrafı JPEG biçiminde olmalı.');
-      }
+      final photo = _roomImage(data);
       final analysis = RoomAnalysis(
         analysisId: roomId,
         size: Size(width.toDouble(), height.toDouble()),
         photo: photo,
-        wallMask: null,
-        floorMask: null,
-        detections: const [],
-        cutouts: List.unmodifiable(cutouts),
+        wallMask: room['wallMask'] == null
+            ? null
+            : _roomImage(room['wallMask']),
+        floorMask: room['floorMask'] == null
+            ? null
+            : _roomImage(room['floorMask']),
+        detections: List.unmodifiable(
+          (room['detections'] as List? ?? const []).map(_decodeDetection),
+        ),
+        curtain: _decodeSavedCurtain(
+          room['curtain'],
+          Size(width.toDouble(), height.toDouble()),
+        ),
+        curtainStatus: room['curtainStatus'] as String?,
+        cutouts: List.unmodifiable(
+          (room['cutouts'] as List?)?.map(_decodeCutout) ?? cutouts,
+        ),
+        approvedCutoutIds: (room['approvedCutoutIds'] as List?)
+            ?.cast<String>()
+            .toSet(),
       );
       background = RoomDesignBackground(
         analysis,
-        photo,
+        room['displayPhoto'] == null ? photo : _roomImage(room['displayPhoto']),
+        generated: room['generated'] as bool? ?? false,
         widthCm: (room['widthCm'] as num?)?.toDouble(),
         heightCm: (room['heightCm'] as num?)?.toDouble(),
       );
@@ -313,8 +319,136 @@ class SavedDesign {
       event: json['event'] is String ? json['event'] as String : null,
       previewPng: preview,
       localBackground: background,
+      localCurtainTint: room is Map<String, dynamic>
+          ? room['curtainTint'] as int?
+          : null,
     );
   }
+}
+
+List<double> _encodeBounds(Rect bounds) => [
+  bounds.left,
+  bounds.top,
+  bounds.right,
+  bounds.bottom,
+];
+
+List<Object> _encodeDetection(RoomDetection detection) => [
+  detection.label,
+  _encodeBounds(detection.bounds),
+];
+
+Map<String, Object?> _encodeRoom(RoomDesignBackground room, int? tint) {
+  final analysis = room.analysis;
+  final curtain = analysis.curtain;
+  return {
+    'analysisId': analysis.analysisId,
+    'photo': base64Encode(analysis.photo),
+    if (!identical(room.photo, analysis.photo))
+      'displayPhoto': base64Encode(room.photo),
+    'generated': room.generated,
+    'width': analysis.size.width,
+    'height': analysis.size.height,
+    'widthCm': ?room.widthCm,
+    'heightCm': ?room.heightCm,
+    'curtainTint': ?tint,
+    'curtainStatus': ?analysis.curtainStatus,
+    if (analysis.wallMask case final mask?) 'wallMask': base64Encode(mask),
+    if (analysis.floorMask case final mask?) 'floorMask': base64Encode(mask),
+    'detections': analysis.detections.map(_encodeDetection).toList(),
+    'cutouts': [
+      for (final part in analysis.cutouts)
+        {
+          'id': part.id,
+          'bounds': _encodeBounds(part.bounds),
+          'png': base64Encode(part.png),
+          'name': part.name,
+          'category': part.category,
+          'removalMask': ?part.removalMask,
+        },
+    ],
+    if (analysis.approvedCutoutIds case final approved?)
+      'approvedCutoutIds': approved.toList(),
+    if (curtain != null)
+      'curtain': {
+        'bounds': _encodeBounds(curtain.bounds),
+        'detection': _encodeDetection(curtain.detection),
+        'png': base64Encode(curtain.cutout),
+        'alpha': curtain.encodedAlpha,
+        'shadow': curtain.shadow,
+        'midtone': curtain.midtone,
+        'highlight': curtain.highlight,
+        'sourceBurgundy': curtain.sourceBurgundy,
+      },
+  };
+}
+
+Uint8List _roomImage(Object? value) {
+  final bytes = base64Decode(value as String);
+  final png =
+      bytes.length >= 8 &&
+      bytes[0] == 137 &&
+      bytes[1] == 80 &&
+      bytes[2] == 78 &&
+      bytes[3] == 71;
+  final jpeg =
+      bytes.length >= 3 &&
+      bytes[0] == 255 &&
+      bytes[1] == 216 &&
+      bytes[2] == 255;
+  if (!png && !jpeg)
+    throw const FormatException('Kayıtlı oda görseli geçersiz.');
+  return bytes;
+}
+
+Rect _decodeBounds(Object? value) {
+  if (value is! List ||
+      value.length != 4 ||
+      !value.every((v) => v is num && v.isFinite)) {
+    throw const FormatException('Kayıtlı oda koordinatları geçersiz.');
+  }
+  final n = value.cast<num>().map((v) => v.toDouble()).toList();
+  final rect = Rect.fromLTRB(n[0], n[1], n[2], n[3]);
+  if (rect.isEmpty) throw const FormatException('Kayıtlı oda alanı boş.');
+  return rect;
+}
+
+RoomDetection _decodeDetection(dynamic entry) =>
+    RoomDetection(entry[0] as String, _decodeBounds(entry[1]));
+
+RoomCutout _decodeCutout(dynamic entry) => RoomCutout(
+  entry['id'] as String,
+  _decodeBounds(entry['bounds']),
+  _roomImage(entry['png']),
+  name: entry['name'] as String,
+  category: entry['category'] as String,
+  removalMask: entry['removalMask'] as String?,
+);
+
+RoomCurtain? _decodeSavedCurtain(Object? value, Size size) {
+  if (value == null) return null;
+  final entry = value as Map<String, dynamic>;
+  final rect = _decodeBounds(entry['bounds']);
+  final alpha = base64Decode(entry['alpha'] as String);
+  if (rect.left < 0 ||
+      rect.top < 0 ||
+      rect.right > size.width ||
+      rect.bottom > size.height ||
+      rect.width != rect.width.round() ||
+      rect.height != rect.height.round() ||
+      alpha.length != rect.width.toInt() * rect.height.toInt()) {
+    throw const FormatException('Kayıtlı perde maskesi geçersiz.');
+  }
+  return RoomCurtain(
+    rect,
+    _decodeDetection(entry['detection']),
+    _roomImage(entry['png']),
+    alpha,
+    shadow: entry['shadow'] as int,
+    midtone: entry['midtone'] as int,
+    highlight: entry['highlight'] as int,
+    sourceBurgundy: entry['sourceBurgundy'] as bool,
+  );
 }
 
 class DesignStore {
@@ -351,6 +485,15 @@ class DesignStore {
     }
     result.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return result;
+  }
+
+  Future<void> delete(String id) async {
+    if (!RegExp(r'^\d+$').hasMatch(id)) {
+      throw const FormatException('Tasarım kimliği geçersiz.');
+    }
+    final directory = await _directory();
+    final file = File('${directory.path}/$id.json');
+    if (await file.exists()) await file.delete();
   }
 
   Future<void> save(SavedDesign design) async {

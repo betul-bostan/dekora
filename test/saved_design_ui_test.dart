@@ -1,4 +1,9 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:dekora/editor/catalog_product.dart';
+import 'package:dekora/editor/design_review_pages.dart';
+import 'package:dekora/room_analysis/room_analysis_client.dart';
 
 import 'package:dekora/editor/dekora_editor_page.dart';
 import 'package:dekora/editor/design_store.dart';
@@ -22,9 +27,160 @@ class MemoryDesignStore extends DesignStore {
   Future<void> save(SavedDesign design) async => records[design.id] = design;
   @override
   Future<List<SavedDesign>> list() async => records.values.toList();
+  @override
+  Future<void> delete(String id) async {
+    records.remove(id);
+  }
 }
 
 void main() {
+  testWidgets('oda fotoğrafı SAM parçası olmadan da kaydedilir', (
+    tester,
+  ) async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+    );
+    final analysis = RoomAnalysis(
+      analysisId: '0123456789abcdef0123456789abcdef',
+      size: const Size(4, 4),
+      photo: png,
+      wallMask: png,
+      floorMask: png,
+      detections: const [],
+    );
+    final background = RoomDesignBackground(analysis, png);
+    final store = MemoryDesignStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DekoraEditorPage(background: background, designStore: store),
+      ),
+    );
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('designNameField')), 'Oda');
+    await tester.tap(find.byKey(const Key('confirmSaveDesign')));
+    await tester.pumpAndSettle();
+    expect((await store.list()).single.localBackground, same(background));
+  });
+
+  testWidgets('silme onayı ve vazgeçme kartı doğru günceller', (tester) async {
+    final store = MemoryDesignStore();
+    for (final id in ['1', '2']) {
+      await store.save(
+        SavedDesign(
+          id: id,
+          name: 'Kayıt $id',
+          placements: {},
+          layerOrder: DecorItem.values,
+        ),
+      );
+    }
+    await tester.pumpWidget(MaterialApp(home: SavedDesignsPage(store: store)));
+    await tester.pumpAndSettle();
+    final delete = find.descendant(
+      of: find.byKey(const Key('saved-design-1')),
+      matching: find.byTooltip('Tasarımı sil'),
+    );
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Bu tasarımı silmek istediğinizden emin misiniz?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kayıt 1'), findsOneWidget);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kayıt 1'), findsNothing);
+    expect(find.text('Kayıt 2'), findsOneWidget);
+  });
+
+  testWidgets('A50 boyutunda Adet aracı toplamı ve stok sınırını korur', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final product = CatalogProduct(
+      id: 'p12345678901',
+      name: 'Sandalye',
+      event: 'Kına',
+      category: 'Diğer',
+      png: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+      ),
+      aspectRatio: 1,
+      price: 15000,
+      width: 50,
+      height: 80,
+      stock: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DekoraEditorPage(event: 'Kına', products: [product]),
+      ),
+    );
+    final controller = tester
+        .widget<RoomPreview>(find.byType(RoomPreview))
+        .controller;
+    final item = DecorItem.catalog(product);
+    controller.toggle(item);
+    await tester.pumpAndSettle();
+    final labels = ['Renk', 'Boyut', 'Adet', 'Sil'];
+    final tools = labels.map((label) => find.text(label)).toList();
+    await tester.ensureVisible(tools[2]);
+    await tester.pumpAndSettle();
+    final boxes = tools
+        .map(
+          (tool) => tester.getRect(
+            find
+                .ancestor(
+                  of: tool,
+                  matching: find.byWidgetPredicate(
+                    (widget) => widget is OutlinedButton,
+                  ),
+                )
+                .first,
+          ),
+        )
+        .toList();
+    for (final box in boxes) {
+      expect(box.width, closeTo(boxes.first.width, .001));
+      expect(box.height, closeTo(boxes.first.height, .001));
+    }
+    for (var i = 1; i < boxes.length; i++) {
+      expect(boxes[i].left, greaterThan(boxes[i - 1].left));
+    }
+    await tester.tap(tools[2]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Adedi artır'));
+    await tester.pumpAndSettle();
+    expect(controller.placementOf(item)!.quantity, 2);
+    expect(knownTotal(controller.placements), 30000);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Adedi artır',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('Bitti'));
+    await tester.pumpAndSettle();
+    expect(find.text('300 TL'), findsWidgets);
+    await tester.tap(find.text('Adet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Adedi azalt'));
+    await tester.pumpAndSettle();
+    expect(knownTotal(controller.placements), 15000);
+    expect(tester.takeException(), isNull);
+  });
+
   Future<void> save(WidgetTester tester) async {
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();

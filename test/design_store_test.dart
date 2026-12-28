@@ -1,8 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:dekora/editor/decor_item.dart';
 import 'package:dekora/editor/design_store.dart';
 import 'package:dekora/editor/editor_controller.dart';
+import 'package:dekora/room_analysis/room_analysis_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -62,6 +66,103 @@ void main() {
       expect(controller.placements, records.single.placements);
     },
   );
+
+  test('özgün ve boş mekân diskten maskeleriyle yeniden açılır', () async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mPMllFjQAYsDAwM/9EFGJEFmBjQAABdzAG5zPjLBgAAAABJRU5ErkJggg==',
+    );
+    final jpeg = Uint8List.fromList([255, 216, 255, 1]);
+    const detection = RoomDetection('Perde', Rect.fromLTWH(0, 0, 4, 4));
+    final part = RoomCutout(
+      'part',
+      const Rect.fromLTWH(0, 0, .5, .5),
+      png,
+      removalMask: 'korunan-maske',
+    );
+    final analysis = RoomAnalysis(
+      analysisId: '0123456789abcdef0123456789abcdef',
+      size: const Size(4, 4),
+      photo: jpeg,
+      wallMask: png,
+      floorMask: png,
+      detections: const [detection],
+      curtainStatus: 'found',
+      curtain: RoomCurtain(
+        detection.bounds,
+        detection,
+        png,
+        Uint8List(16)..[0] = 255,
+        shadow: 1,
+        midtone: 80,
+        highlight: 200,
+        sourceBurgundy: true,
+      ),
+      cutouts: [part],
+      approvedCutoutIds: const {},
+    );
+    final store = DesignStore(directory: () async => directory);
+    for (final generated in [false, true]) {
+      final saved = SavedDesign(
+        id: '42',
+        name: 'Oda',
+        placements: {
+          DecorItem.led: const DecorPlacement(
+            x: .2,
+            y: .5,
+            scale: 1.2,
+            tint: 0xff001122,
+          ),
+        },
+        layerOrder: DecorItem.values,
+        localBackground: RoomDesignBackground(
+          analysis,
+          generated ? png : jpeg,
+          generated: generated,
+          widthCm: 300,
+        ),
+        localCurtainTint: 0xff654321,
+      );
+      expect(saved.toJson(), isNot(contains('localRoom')));
+      await store.save(saved);
+      final reopened = (await DesignStore(
+        directory: () async => directory,
+      ).list()).single;
+      final room = reopened.localBackground!;
+      expect(reopened.placements, saved.placements);
+      expect(reopened.localCurtainTint, saved.localCurtainTint);
+      expect(room.generated, generated);
+      expect(room.photo, generated ? png : jpeg);
+      expect(identical(room.photo, room.analysis.photo), !generated);
+      expect(room.widthCm, 300);
+      expect(room.analysis.photo, jpeg);
+      expect(room.analysis.wallMask, png);
+      expect(room.analysis.floorMask, png);
+      expect(room.analysis.curtainStatus, 'found');
+      expect(room.analysis.curtain!.contains(const Offset(.5, .5)), isTrue);
+      expect(room.analysis.detections.single.bounds, detection.bounds);
+      expect(room.analysis.cutouts.single.removalMask, part.removalMask);
+      expect(room.analysis.approvedCutouts, isEmpty);
+    }
+  });
+
+  test('silme yalnız seçilen tasarım dosyasını kaldırır', () async {
+    final store = DesignStore(directory: () async => directory);
+    await store.save(design('Silinecek', .5));
+    await store.save(
+      SavedDesign(
+        id: '2',
+        name: 'Korunacak',
+        placements: {},
+        layerOrder: DecorItem.values,
+      ),
+    );
+    await expectLater(store.delete('../2'), throwsFormatException);
+    await store.delete('12345');
+    expect(
+      (await DesignStore(directory: () async => directory).list()).single.id,
+      '2',
+    );
+  });
 
   test('yazma hatası bildirilir; önceki kayıt korunur', () async {
     final store = DesignStore(directory: () async => directory);
