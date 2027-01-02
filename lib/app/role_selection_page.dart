@@ -53,8 +53,34 @@ class RoleSelectionPage extends StatelessWidget {
                             child: Image.asset(
                               '$_art/brand_header.png',
                               fit: BoxFit.fill,
-                              semanticLabel:
-                                  'DEKORA. Etkinliğini birlikte tasarlayalım',
+                              semanticLabel: 'DEKORA',
+                            ),
+                          ),
+                          // Önceki slogan marka görselinin krem alanına gömülü.
+                          const Positioned(
+                            top: 496,
+                            left: 112,
+                            right: 112,
+                            height: 57,
+                            child: ColoredBox(
+                              color: Color(0xFFFCF5ED),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 12),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Hayal Et. Tasarla. Yaşa.',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      color: Color(0xFF30231D),
+                                      fontFamily: 'serif',
+                                      fontSize: 48,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                           Positioned(
